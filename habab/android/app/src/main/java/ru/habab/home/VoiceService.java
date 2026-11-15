@@ -31,13 +31,13 @@ public final class VoiceService extends Service {
     static volatile String status = "off";
     static volatile String lastError;
     private volatile long lastErrorAt;
+    private volatile boolean running;
     private final Handler notificationHandler = new Handler(Looper.getMainLooper());
     private volatile long notificationWakeAt, notificationWakeWallAt, notificationEndedAt;
     private volatile String notificationWakePhrase;
     private final Runnable refreshNotification = () -> {
         if (running && instance == this) getSystemService(NotificationManager.class).notify(3, notification());
     };
-    private volatile boolean running;
     private Thread capture;
     private volatile AudioRecord recorder;
     private volatile SilentVoiceCallPlayback silentCallPlayback;
