@@ -31,6 +31,12 @@ public final class VoiceService extends Service {
     static volatile String status = "off";
     static volatile String lastError;
     private volatile long lastErrorAt;
+    private final Handler notificationHandler = new Handler(Looper.getMainLooper());
+    private volatile long notificationWakeAt, notificationWakeWallAt, notificationEndedAt;
+    private volatile String notificationWakePhrase;
+    private final Runnable refreshNotification = () -> {
+        if (running && instance == this) getSystemService(NotificationManager.class).notify(3, notification());
+    };
     private volatile boolean running;
     private Thread capture;
     private volatile AudioRecord recorder;
@@ -94,6 +100,7 @@ public final class VoiceService extends Service {
                     if (format != null) traceSampleRate = format.getSampleRate();
                     traceAudioSource = configuration.getAudioSource();
                     captureSilenced = configuration.isClientSilenced() ? 1 : 0;
+                    if (running) getSystemService(NotificationManager.class).notify(3, notification());
                     java.util.List<?> effects = configuration.getEffects();
                     recordingEffects = effects == null ? 0 : effects.size();
                 }
@@ -362,13 +369,43 @@ public final class VoiceService extends Service {
         PendingIntent stop = PendingIntent.getService(this, 31, new Intent(this, VoiceService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
         String message = label(status);
         if (lastError != null && status.equals("error")) message = failureLabel(this, lastError);
-        else if (lastError != null && status.equals("wake"))
-            message = getString(R.string.voice_wait_after_error, message, failureLabel(this, lastError));
+        else if (status.equals("wake")) {
+            String phrase = getSharedPreferences("voice", 0).getString("phrase", "эй дом");
+            boolean currentError = lastError != null && (notificationWakeWallAt == 0 || lastErrorAt >= notificationWakeWallAt);
+            if (currentError && notificationEndedAt > 0)
+                message = getString(R.string.voice_notification_ended_error, failureLabel(this, lastError), phrase);
+            else if (notificationEndedAt > 0) {
+                int ended = VoiceFinishTrigger.AUDIO_LIMIT.equals(finishTrigger) ? R.string.voice_notification_ended_limit
+                        : VoiceFinishTrigger.IDLE_20S.equals(finishTrigger) ? R.string.voice_notification_ended_idle
+                        : R.string.voice_notification_ended;
+                message = getString(ended, phrase);
+            } else if (currentError)
+                message = getString(R.string.voice_wait_after_error, message, failureLabel(this, lastError));
+        }
+        boolean heard = notificationWakeAt > 0 && SystemClock.elapsedRealtime() - notificationWakeAt < 5000;
+        String title = heard ? getString(R.string.voice_notification_heard, notificationWakePhrase) : getString(R.string.voice_title);
+        AudioRecord input = recorder;
+        boolean recording = running && input != null && input.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING;
+        String microphone = getString(captureSilenced == 1 && recording ? R.string.voice_notification_mic_silenced
+                : recording ? R.string.voice_notification_mic_on
+                : status.equals("preparing") ? R.string.voice_preparing : R.string.voice_off);
         return new Notification.Builder(this, "voice").setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle(getString(R.string.voice_title)).setContentText(message)
+                .setContentTitle(title).setContentText(message).setSubText(microphone)
                 .setStyle(new Notification.BigTextStyle().bigText(message))
+                .setWhen(status.equals("wake") && notificationEndedAt > 0 ? notificationEndedAt
+                        : notificationWakeWallAt > 0 ? notificationWakeWallAt : System.currentTimeMillis()).setShowWhen(true)
                 .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
                 .addAction(new Notification.Action.Builder(null, getString(R.string.voice_stop), stop).build()).build();
+    }
+
+    private void stoppedNotification(boolean clean) {
+        PendingIntent open = PendingIntent.getActivity(this, 30, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        String message = getString(clean ? R.string.voice_notification_stopped : R.string.voice_notification_stop_failed);
+        getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, "voice")
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle(getString(clean ? R.string.voice_notification_stopped_title : R.string.voice_error))
+                .setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message))
+                .setContentIntent(open).setOnlyAlertOnce(true).setAutoCancel(true).setOngoing(false).build());
     }
 
     static String label(Context context, String phase) {
@@ -758,6 +795,11 @@ public final class VoiceService extends Service {
 
     private synchronized void beginSession(long wakeAt, long wakeAttempt, long capturedAt) {
         if (!running || realtime != null) return;
+        notificationWakePhrase = getSharedPreferences("voice", 0).getString("phrase", "эй дом");
+        notificationWakeWallAt = System.currentTimeMillis(); notificationWakeAt = wakeAt;
+        notificationEndedAt = 0;
+        notificationHandler.removeCallbacks(refreshNotification);
+        notificationHandler.postDelayed(refreshNotification, 5000);
         diagnosticAttempt = wakeAttempt; diagnosticCapturedAt = capturedAt; diagnosticWakeAt = wakeAt;
         firstPostCueFrameRecorded = false;
         timings.clear();
@@ -828,6 +870,7 @@ public final class VoiceService extends Service {
     private synchronized java.util.concurrent.CompletableFuture<Boolean> endSession(VoiceSessionSignals.EndReason reason) {
         generation++;
         RealtimeVoice client = realtime; realtime = null;
+        if (client != null) notificationEndedAt = System.currentTimeMillis();
         if (client != null && finishTrigger == null) {
             recordFinishTrigger(reason == VoiceSessionSignals.EndReason.ERROR ? VoiceFinishTrigger.ERROR
                     : reason == VoiceSessionSignals.EndReason.STOP ? VoiceFinishTrigger.SERVICE_STOP
@@ -1009,6 +1052,7 @@ public final class VoiceService extends Service {
     }
 
     @Override public void onDestroy() {
+        notificationHandler.removeCallbacks(refreshNotification);
         running = false; active = false; ServerService.clearVoiceStartRequest();
         trace(this, VoiceLifecycleTrace.Event.DESTROY_REQUESTED, VoiceLifecycleTrace.Reason.SERVICE, serviceGeneration);
         if (routeReceiverRegistered) { unregisterReceiver(routeReceiver); routeReceiverRegistered = false; }
@@ -1023,6 +1067,9 @@ public final class VoiceService extends Service {
         writeStatus(true);
         stopForeground(true); super.onDestroy();
         java.util.concurrent.CompletableFuture.allOf(captureCleaned, endCleaned).whenComplete((ignored, error) -> {
+            notificationHandler.post(() -> {
+                if (instance == null && !running) stoppedNotification(error == null);
+            });
             try {
                 VoiceAudioRoute.release(manager);
                 trace(this, VoiceLifecycleTrace.Event.ROUTE_RELEASED, VoiceLifecycleTrace.Reason.SERVICE, serviceGeneration);

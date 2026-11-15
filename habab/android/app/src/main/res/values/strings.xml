@@ -184,4 +184,14 @@
     <string name="voice_monitor_decision_below">ОЖИДАНИЕ: оценка ниже порога</string>
     <string name="voice_monitor_decision_waiting">Нет свежей оценки распознавания</string>
     <string name="voice_monitor_last_accept">Срабатываний: %1$d\nОценка при последнем срабатывании: %2$.3f</string>
+    <string name="voice_notification_heard">Услышал «%1$s»</string>
+    <string name="voice_notification_mic_on">Микрофон включён</string>
+    <string name="voice_notification_mic_silenced">Android заглушил микрофон</string>
+    <string name="voice_notification_ended">Разговор завершён. Снова жду «%1$s».</string>
+    <string name="voice_notification_ended_idle">Разговор завершён после 20 секунд бездействия. Снова жду «%1$s».</string>
+    <string name="voice_notification_ended_limit">Разговор завершён: достигнут лимит сеанса. Снова жду «%1$s».</string>
+    <string name="voice_notification_ended_error">Разговор прерван: %1$s\nСнова жду «%2$s».</string>
+    <string name="voice_notification_stopped_title">Слушание выключено</string>
+    <string name="voice_notification_stopped">Микрофон выключен. Фраза активации больше не прослушивается.</string>
+    <string name="voice_notification_stop_failed">Служба голоса остановлена, но освобождение микрофона не подтверждено. Откройте Habab для проверки.</string>
 </resources>
