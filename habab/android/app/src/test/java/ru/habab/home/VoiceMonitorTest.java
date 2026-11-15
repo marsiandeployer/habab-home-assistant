@@ -27,7 +27,7 @@ public class VoiceMonitorTest {
             monitor.accept(tone(), VoiceSpectrum.SIZE, 2000, 3, "wake", 0, .123, System.currentTimeMillis(), .724, "livekit");
             long until = System.nanoTime() + 2_000_000_000L;
             while (!Files.exists(output) && System.nanoTime() < until) Thread.sleep(5);
-            JSONObject row = new JSONObject(Files.readString(output));
+            JSONObject row = new JSONObject(new String(Files.readAllBytes(output), java.nio.charset.StandardCharsets.UTF_8));
             assertEquals(11585, row.getDouble("rms_pcm"), 2);
             assertEquals(16384, row.getInt("peak_pcm"));
             assertEquals(.123, row.getDouble("model_score"), .000001);
