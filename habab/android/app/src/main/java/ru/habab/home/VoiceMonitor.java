@@ -21,9 +21,10 @@ final class VoiceMonitor implements AutoCloseable {
     private int offset, filled;
     private long checkedAt, publishedAt, sequence, wakeAt;
     private boolean enabled;
+    private double wakeScore = Double.NaN;
 
     VoiceMonitor(File directory) { this.directory = directory; }
-    void wake() { wakeAt = System.currentTimeMillis(); }
+    void wake(double score) { wakeAt = System.currentTimeMillis(); wakeScore = score; }
 
     void accept(short[] pcm, int count, long now, long wakeCount, String phase, int silenced,
             double score, long scoreAt, double threshold, String engine) {
@@ -45,6 +46,7 @@ final class VoiceMonitor implements AutoCloseable {
         short[] frame = new short[ring.length];
         for (int i = 0; i < frame.length; i++) frame[i] = ring[(offset + i) % ring.length];
         long at = System.currentTimeMillis(), seq = ++sequence, wake = wakeAt;
+        double accepted = wakeScore;
         writer.execute(() -> {
             try {
                 double[] powers = spectrum.analyse(frame);
@@ -64,6 +66,7 @@ final class VoiceMonitor implements AutoCloseable {
                 row.put("wake_engine", engine).put("threshold", threshold)
                         .put("score_at_ms", scoreAt);
                 if (Double.isFinite(score)) row.put("model_score", score);
+                if (Double.isFinite(accepted)) row.put("wake_score", accepted);
                 VoiceStatusFile.write(new File(directory, "voice-monitor.json").toPath(),
                         row.toString().getBytes(StandardCharsets.UTF_8));
             } catch (Exception ignored) { /* Diagnostics cannot interrupt capture. */ }

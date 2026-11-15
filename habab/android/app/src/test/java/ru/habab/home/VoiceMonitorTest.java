@@ -24,6 +24,7 @@ public class VoiceMonitorTest {
         Path request = directory.resolve("voice-monitor.request"), output = directory.resolve("voice-monitor.json");
         Files.createFile(request);
         try (VoiceMonitor monitor = new VoiceMonitor(directory.toFile())) {
+            monitor.wake(.812);
             monitor.accept(tone(), VoiceSpectrum.SIZE, 2000, 3, "wake", 0, .123, System.currentTimeMillis(), .724, "livekit");
             long until = System.nanoTime() + 2_000_000_000L;
             while (!Files.exists(output) && System.nanoTime() < until) Thread.sleep(5);
@@ -32,6 +33,8 @@ public class VoiceMonitorTest {
             assertEquals(16384, row.getInt("peak_pcm"));
             assertEquals(.123, row.getDouble("model_score"), .000001);
             assertEquals(.724, row.getDouble("threshold"), .000001);
+            assertEquals(.812, row.getDouble("wake_score"), .000001);
+            assertTrue(row.getLong("wake_at_ms") > 0);
             assertEquals(3, row.getInt("wake_count"));
         } finally {
             Files.deleteIfExists(output); Files.deleteIfExists(request); Files.delete(directory);

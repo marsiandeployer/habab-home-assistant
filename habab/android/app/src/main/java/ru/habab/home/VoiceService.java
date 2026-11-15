@@ -671,7 +671,7 @@ public final class VoiceService extends Service {
                             wakeClip.clear();
                             WakeMatchGate.MatchSource source = detector.lastMatchSource();
                             lastWakeSource = source == null ? "acoustic_model" : source.statusValue();
-                            wakeCount++; monitor.wake(); started = now; lastActivity = now;
+                            wakeCount++; monitor.wake(detector.lastAcceptedScore()); started = now; lastActivity = now;
                             beginSession(now, detector.lastMatchAttempt(), recordWake ? capturedAt : -1);
                         }
                     } else if (client == null) {

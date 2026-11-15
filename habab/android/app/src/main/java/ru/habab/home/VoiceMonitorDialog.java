@@ -21,7 +21,8 @@ final class VoiceMonitorDialog implements AutoCloseable {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private final AtomicBoolean pending = new AtomicBoolean();
-    private final TextView status, levels, frequencies, wake, score;
+    private final TextView status, levels, frequencies, wake, score, decision;
+    private final WakeScoreChart chart;
     private final File directory;
     private AlertDialog dialog;
     private volatile boolean closed;
@@ -67,11 +68,16 @@ final class VoiceMonitorDialog implements AutoCloseable {
         int padding = (int) (20 * activity.getResources().getDisplayMetrics().density);
         content.setPadding(padding, padding / 2, padding, padding / 2);
         status = label(content, 16);
-        score = label(content, 22);
-        levels = label(content, 23);
-        frequencies = label(content, 18);
-        wake = label(content, 16);
-        TextView explanation = label(content, 14);
+        decision = label(content, 18);
+        score = label(content, 18);
+        chart = new WakeScoreChart(activity);
+        content.addView(chart, new LinearLayout.LayoutParams(-1, (int) (165 * activity.getResources().getDisplayMetrics().density)));
+        TextView legend = label(content, 12); legend.setText(R.string.voice_monitor_chart_legend);
+        wake = label(content, 14);
+        TextView levelTitle = label(content, 16); levelTitle.setText(R.string.voice_monitor_level_title);
+        levels = label(content, 17);
+        frequencies = label(content, 13);
+        TextView explanation = label(content, 12);
         explanation.setText(R.string.voice_monitor_explanation);
         ScrollView scroll = new ScrollView(activity); scroll.addView(content);
         TextView title = new TextView(activity);
@@ -116,14 +122,32 @@ final class VoiceMonitorDialog implements AutoCloseable {
             frequencies.setText(activity.getString(R.string.voice_monitor_frequencies, low, mid, high));
             wake.setText(activity.getString(R.string.voice_monitor_wake, row.getLong("wake_count")));
             long scoreAge = System.currentTimeMillis() - row.optLong("score_at_ms", 0);
-            if (row.has("model_score") && scoreAge >= -2000 && scoreAge < 2000)
+            boolean freshScore = row.has("model_score") && scoreAge >= -2000 && scoreAge < 2000;
+            if (freshScore)
                 score.setText(activity.getString(R.string.voice_monitor_score,
                         row.getDouble("model_score"), row.getDouble("threshold"), row.getString("wake_engine")));
             else score.setText(R.string.voice_monitor_score_waiting);
+            chart.update(row, freshScore);
+            long wakeAge = System.currentTimeMillis() - row.optLong("wake_at_ms");
+            if (wakeAge >= 0 && wakeAge < 5000) {
+                decision.setText(R.string.voice_monitor_decision_accepted);
+                decision.setTextColor(0xff73efb1);
+            } else if (freshScore) {
+                decision.setText(row.getDouble("model_score") >= row.getDouble("threshold")
+                        ? R.string.voice_monitor_decision_above : R.string.voice_monitor_decision_below);
+                decision.setTextColor(android.graphics.Color.WHITE);
+            } else {
+                decision.setText(R.string.voice_monitor_decision_waiting);
+                decision.setTextColor(0xffffb54d);
+            }
+            if (row.has("wake_score") && row.optLong("wake_at_ms") > 0)
+                wake.setText(activity.getString(R.string.voice_monitor_last_accept,
+                        row.getLong("wake_count"), row.getDouble("wake_score")));
         } catch (Exception unavailable) {
             status.setText(R.string.voice_monitor_waiting);
             levels.setText("RMS: —\nPeak: —"); frequencies.setText(""); wake.setText("");
             score.setText(R.string.voice_monitor_score_waiting);
+            decision.setText(R.string.voice_monitor_decision_waiting); chart.unavailable();
         }
     }
 

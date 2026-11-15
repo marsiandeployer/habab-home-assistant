@@ -34,7 +34,10 @@ final class OnnxWakeEngine implements WakeEngine {
     }
     private static final class Detection {
         final long generation, attempt;
-        Detection(long generation, long attempt) { this.generation = generation; this.attempt = attempt; }
+        final float score;
+        Detection(long generation, long attempt, float score) {
+            this.generation = generation; this.attempt = attempt; this.score = score;
+        }
     }
 
     private final Object lock = new Object();
@@ -66,6 +69,7 @@ final class OnnxWakeEngine implements WakeEngine {
     private volatile long modelScoreAtMillis;
     private volatile WakeMatchGate.MatchSource lastMatchSource;
     private volatile long lastMatchAttempt = -1;
+    private volatile double acceptedScore = Double.NaN;
 
     OnnxWakeEngine(File modelDirectory, WakeEngineInfo info,
             WakeDetector.Diagnostics diagnostics, String modeId) throws Exception {
@@ -123,6 +127,7 @@ final class OnnxWakeEngine implements WakeEngine {
             availableDetection = null;
             if (result != null && result.generation == generation) {
                 lastMatchAttempt = result.attempt;
+                acceptedScore = result.score;
                 lastMatchSource = null; // acoustic model source; VoiceService uses its acoustic fallback.
                 return true;
             }
@@ -261,7 +266,7 @@ final class OnnxWakeEngine implements WakeEngine {
                 if (!closed && generation == context.generation
                         && firstDetectionGeneration != context.generation) {
                     firstDetectionGeneration = context.generation;
-                    detected = new Detection(context.generation, context.attempt);
+                    detected = new Detection(context.generation, context.attempt, score);
                     availableDetection = detected;
                     android.util.Log.i("HababWakeModel", "event=first_detection engine="
                             + info.engineId + " model=" + info.modelId + " version="
@@ -343,6 +348,7 @@ final class OnnxWakeEngine implements WakeEngine {
 
     @Override public WakeMatchGate.MatchSource lastMatchSource() { return lastMatchSource; }
     @Override public long lastMatchAttempt() { return lastMatchAttempt; }
+    @Override public double lastAcceptedScore() { return acceptedScore; }
     @Override public void setDiagnosticCaptureEnabled(boolean enabled) { diagnosticCaptureEnabled = enabled; }
     @Override public WakeVerifier.Result consumeDiagnosticResult() { return null; }
     @Override public short[] consumeVerifiedAudio() { return null; }

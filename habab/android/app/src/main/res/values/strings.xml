@@ -167,10 +167,21 @@
     <string name="voice_monitor_status">Живой сигнал · %1$s</string>
     <string name="voice_monitor_waiting">Нет свежих данных. Включите голосового помощника и подождите появления уровней.</string>
     <string name="voice_monitor_silenced">Android заглушил захват микрофона</string>
-    <string name="voice_monitor_levels">RMS: %1$.0f / 32768\nPeak: %2$.0f / 32768\n\nRMS: %3$.1f dBFS\nPeak: %4$.1f dBFS</string>
+    <string name="voice_monitor_levels">RMS: %1$.0f / 32768 (%3$.1f dBFS)\nPeak: %2$.0f / 32768 (%4$.1f dBFS)</string>
     <string name="voice_monitor_frequencies">Низкие · 80–300 Гц: %1$.1f dBFS\nСредние · 300–3000 Гц: %2$.1f dBFS\nВысокие · 3000–8000 Гц: %3$.1f dBFS</string>
     <string name="voice_monitor_wake">Срабатываний wake word с запуска службы: %1$d</string>
-    <string name="voice_monitor_explanation">RMS — средняя амплитуда звукового сигнала, Peak — его пик. Цифры обновляются примерно четыре раза в секунду из того же потока, который получает распознаватель Habab, после приведения к 16 кГц. Это уровень цифрового сигнала, не измерение шума комнаты в дБ SPL. Отдельная запись аудио не включается.</string>
-    <string name="voice_monitor_score">Оценка модели: %1$.3f\nПорог срабатывания: %2$.3f\nДвижок: %3$s</string>
+    <string name="voice_monitor_explanation">Модель анализирует сам звук. RMS и Peak показывают только его уровень.\n32768 — предел амплитуды PCM. 0 dBFS обозначает тот же предел; −20 dBFS — амплитуда в 10 раз меньше. Это две шкалы одного уровня, не два разных звука.\nДля моделей LiveKit и openWakeWord срабатывание происходит, когда оценка достигает порога. Оценка не является процентом уверенности.\nВо время разговора поиск фразы приостановлен. Аудиозапись отдельно не включается.</string>
+    <string name="voice_monitor_score">Оценка: %1$.3f · порог: %2$.3f\nДвижок: %3$s</string>
     <string name="voice_monitor_score_waiting">Оценка модели: —\nНет свежей оценки. Она обновляется при ожидании фразы в поддерживаемом движке.</string>
+    <string name="voice_monitor_chart_description">График оценки модели за 20 секунд с порогом и фактическими срабатываниями</string>
+    <string name="voice_monitor_chart_threshold">Порог %1$s</string>
+    <string name="voice_monitor_chart_past">20 с назад</string>
+    <string name="voice_monitor_chart_now">Сейчас</string>
+    <string name="voice_monitor_chart_legend">Синяя линия — оценка модели. Оранжевая — порог. Зелёная отметка — фактическое срабатывание.</string>
+    <string name="voice_monitor_level_title">Уровень звука · не распознавание фразы</string>
+    <string name="voice_monitor_decision_accepted">СРАБОТАЛО: фраза принята</string>
+    <string name="voice_monitor_decision_above">Оценка выше порога</string>
+    <string name="voice_monitor_decision_below">ОЖИДАНИЕ: оценка ниже порога</string>
+    <string name="voice_monitor_decision_waiting">Нет свежей оценки распознавания</string>
+    <string name="voice_monitor_last_accept">Срабатываний: %1$d\nОценка при последнем срабатывании: %2$.3f</string>
 </resources>

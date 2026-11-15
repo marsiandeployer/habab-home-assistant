@@ -12,5 +12,6 @@ interface WakeEngine extends AutoCloseable {
     WakeEngineInfo info();
     default double modelScore() { return Double.NaN; }
     default long modelScoreAtMillis() { return 0; }
+    default double lastAcceptedScore() { return Double.NaN; }
     @Override void close();
 }
