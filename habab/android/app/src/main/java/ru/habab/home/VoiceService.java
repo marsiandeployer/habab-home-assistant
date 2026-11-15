@@ -710,7 +710,9 @@ public final class VoiceService extends Service {
                         } else if (pending.size() >= 400) failure = "voice_connection_too_slow";
                         else pending.add(java.util.Arrays.copyOf(samples, count));
                     }
-                    monitor.accept(samples, count, now, wakeCount, status, captureSilenced);
+                    monitor.accept(samples, count, now, wakeCount, status, captureSilenced,
+                            detector.modelScore(), detector.modelScoreAtMillis(), captureEngineInfo.threshold,
+                            captureEngineInfo.engineId);
                     writeStatus(false);
                 }
                 }

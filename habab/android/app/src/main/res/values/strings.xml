@@ -163,4 +163,14 @@
     <string name="usb_bridge_state_error_ipc">Не удалось подготовить приватный канал связи с Home Assistant.</string>
     <string name="usb_bridge_state_error_transport">USB-связь прервалась. Нажмите «Подключить USB», чтобы повторить подключение.</string>
     <string name="usb_bridge_state_ended">Мост завершён. Подключите координатор снова, чтобы продолжить.</string>
+    <string name="voice_monitor_title">Уровни микрофона</string>
+    <string name="voice_monitor_status">Живой сигнал · %1$s</string>
+    <string name="voice_monitor_waiting">Нет свежих данных. Включите голосового помощника и подождите появления уровней.</string>
+    <string name="voice_monitor_silenced">Android заглушил захват микрофона</string>
+    <string name="voice_monitor_levels">RMS: %1$.0f / 32768\nPeak: %2$.0f / 32768\n\nRMS: %3$.1f dBFS\nPeak: %4$.1f dBFS</string>
+    <string name="voice_monitor_frequencies">Низкие · 80–300 Гц: %1$.1f dBFS\nСредние · 300–3000 Гц: %2$.1f dBFS\nВысокие · 3000–8000 Гц: %3$.1f dBFS</string>
+    <string name="voice_monitor_wake">Срабатываний wake word с запуска службы: %1$d</string>
+    <string name="voice_monitor_explanation">RMS — средняя амплитуда звукового сигнала, Peak — его пик. Цифры обновляются примерно четыре раза в секунду из того же потока, который получает распознаватель Habab, после приведения к 16 кГц. Это уровень цифрового сигнала, не измерение шума комнаты в дБ SPL. Отдельная запись аудио не включается.</string>
+    <string name="voice_monitor_score">Оценка модели: %1$.3f\nПорог срабатывания: %2$.3f\nДвижок: %3$s</string>
+    <string name="voice_monitor_score_waiting">Оценка модели: —\nНет свежей оценки. Она обновляется при ожидании фразы в поддерживаемом движке.</string>
 </resources>

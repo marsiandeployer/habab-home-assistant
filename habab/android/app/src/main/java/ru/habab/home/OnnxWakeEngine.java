@@ -63,6 +63,7 @@ final class OnnxWakeEngine implements WakeEngine {
     private boolean wasSpeech, diagnosticCaptureEnabled, closed, resetPending;
     private volatile Throwable workerFailure;
     private volatile long scoreSequence;
+    private volatile long modelScoreAtMillis;
     private volatile WakeMatchGate.MatchSource lastMatchSource;
     private volatile long lastMatchAttempt = -1;
 
@@ -282,9 +283,13 @@ final class OnnxWakeEngine implements WakeEngine {
 
     private void onScore(float score, long inferenceMs) {
         lastScore = score;
+        modelScoreAtMillis = System.currentTimeMillis();
         lastInferenceMs = inferenceMs;
         scoreSequence++;
     }
+
+    @Override public double modelScore() { return lastScore; }
+    @Override public long modelScoreAtMillis() { return modelScoreAtMillis; }
 
     private void reportScore(HopContext context, float score) {
         if (!Float.isFinite(score) || context.vad != 1) return;

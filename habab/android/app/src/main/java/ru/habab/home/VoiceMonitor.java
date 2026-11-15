@@ -25,7 +25,8 @@ final class VoiceMonitor implements AutoCloseable {
     VoiceMonitor(File directory) { this.directory = directory; }
     void wake() { wakeAt = System.currentTimeMillis(); }
 
-    void accept(short[] pcm, int count, long now, long wakeCount, String phase, int silenced) {
+    void accept(short[] pcm, int count, long now, long wakeCount, String phase, int silenced,
+            double score, long scoreAt, double threshold, String engine) {
         if (directory == null) return;
         if (now - checkedAt >= 1000 || checkedAt == 0) {
             checkedAt = now;
@@ -55,10 +56,14 @@ final class VoiceMonitor implements AutoCloseable {
                         .put("sequence", seq).put("at_ms", at).put("sample_rate", VoiceSpectrum.RATE)
                         .put("bins_db", bins).put("low_db", powers[VoiceSpectrum.BINS])
                         .put("mid_db", powers[VoiceSpectrum.BINS + 1]).put("high_db", powers[VoiceSpectrum.BINS + 2])
+                        .put("rms_pcm", Math.sqrt(energy / frame.length)).put("peak_pcm", peak)
                         .put("rms_db", VoiceSpectrum.db(energy / frame.length / (32768.0 * 32768.0)))
                         .put("peak_db", VoiceSpectrum.db(peak * (double) peak / (32768.0 * 32768.0)))
                         .put("wake_count", wakeCount).put("wake_at_ms", wake)
                         .put("phase", phase).put("silenced", silenced);
+                row.put("wake_engine", engine).put("threshold", threshold)
+                        .put("score_at_ms", scoreAt);
+                if (Double.isFinite(score)) row.put("model_score", score);
                 VoiceStatusFile.write(new File(directory, "voice-monitor.json").toPath(),
                         row.toString().getBytes(StandardCharsets.UTF_8));
             } catch (Exception ignored) { /* Diagnostics cannot interrupt capture. */ }

@@ -33,6 +33,7 @@ public final class MainActivity extends Activity {
     private LinearLayout content;
     private WebView browser;
     private RuntimeStore store;
+    private VoiceMonitorDialog microphoneMonitor;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             if (launcherStartRequested) ensureServerStarted();
@@ -83,6 +84,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        if (microphoneMonitor != null) { microphoneMonitor.close(); microphoneMonitor = null; }
         foreground = false; super.onPause();
     }
 
@@ -146,6 +148,10 @@ public final class MainActivity extends Activity {
         scroll.addView(content); setContentView(scroll);
         TextView title = text(getString(R.string.app_name)); title.setTextSize(28);
         state = text(getString(R.string.status, phaseText()));
+        button(R.string.voice_monitor_title, () -> {
+            if (microphoneMonitor != null) microphoneMonitor.close();
+            microphoneMonitor = new VoiceMonitorDialog(this); microphoneMonitor.show();
+        });
         text(getString(R.string.launch_help));
         if (!store.installed()) button(R.string.launch_retry, () -> {
             if (MaintenanceService.active) return;

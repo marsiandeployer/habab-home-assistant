@@ -10,5 +10,7 @@ interface WakeEngine extends AutoCloseable {
     WakeVerifier.Result consumeDiagnosticResult();
     short[] consumeVerifiedAudio();
     WakeEngineInfo info();
+    default double modelScore() { return Double.NaN; }
+    default long modelScoreAtMillis() { return 0; }
     @Override void close();
 }
