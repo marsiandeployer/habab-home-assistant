@@ -1,4 +1,4 @@
-param([string]$AdbPath, [string]$Serial, [switch]$NoBrowser)
+param([string]$AdbPath, [string]$Serial, [switch]$NoBrowser, [switch]$InstallApk)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
@@ -46,6 +46,22 @@ else {
     $Serial = $devices[$selection - 1]
 }
 if ($Serial -notmatch '^[A-Za-z0-9_.:-]+$') { throw 'Invalid device serial.' }
+
+if ($InstallApk) {
+    $installed = (& $adb -s $Serial shell dumpsys package ru.habab.home 2>&1) -join "`n"
+    $version = 0
+    if ($installed -match '\bversionCode=(\d+)') { $version = [int]$Matches[1] }
+    if ($version -lt 75) {
+        $apk = Join-Path $PSScriptRoot 'habab-home-0.1.75-voice-monitor.apk'
+        $expected = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'apk.sha256')).Trim()
+        if ($expected -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -Algorithm SHA256 -LiteralPath $apk).Hash.ToLowerInvariant() -ne $expected) { throw 'Monitor APK checksum mismatch.' }
+        Write-Host 'Updating Habab to the microphone-monitor APK (app data is preserved)...'
+        & $adb -s $Serial install -r $apk
+        if ($LASTEXITCODE -ne 0) { throw 'APK update failed. Existing app was not uninstalled.' }
+        & $adb -s $Serial shell am start -n ru.habab.home/.MainActivity | Out-Null
+        Write-Host 'Enable the voice service in Habab on the phone.'
+    }
+}
 
 $remote = '/sdcard/Android/data/ru.habab.home/files'
 # A heartbeat enables metadata for 15 seconds. No second recorder and no raw audio.
