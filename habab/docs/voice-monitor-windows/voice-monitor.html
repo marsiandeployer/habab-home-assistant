@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Habab · Микрофон телефона</title>
+<style>
+:root{color-scheme:dark;font-family:Segoe UI,system-ui,sans-serif;background:#141719;color:#e7ecee}*{box-sizing:border-box}body{margin:0;padding:32px;max-width:1200px;margin:auto}header{display:flex;justify-content:space-between;align-items:center;gap:24px}h1{font-size:28px;margin:0 0 6px;font-weight:600}p{color:#acb7bd;margin:0;line-height:1.5}.status{color:#ffc575;text-align:right}main{margin-top:28px}.bands{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;border-top:1px solid #394247;border-bottom:1px solid #394247;padding:22px 0}.band strong{font-size:32px;display:block;font-variant-numeric:tabular-nums;font-weight:500;margin:6px 0}.band small{color:#acb7bd}.meter{height:6px;background:#30383d;margin-top:12px}.meter i{display:block;width:0;height:100%;background:#69d3bc}.band:nth-child(2) i{background:#80baf5}.band:nth-child(3) i{background:#d2b5f7}h2{font-size:15px;font-weight:500;color:#acb7bd;margin:28px 0 12px}canvas{display:block;width:100%;height:220px;background:#191e21;border:1px solid #30383d}.axis{display:flex;justify-content:space-between;font-size:12px;color:#acb7bd;padding-top:6px}.wake{padding:18px 0;border-bottom:1px solid #394247;display:flex;justify-content:space-between;gap:24px}.wake b{font-size:21px;font-weight:600}.wake.fired{color:#76efd0}#details{margin-top:18px;font-size:13px}#events{padding:0;list-style:none;font-size:14px;line-height:1.8;font-variant-numeric:tabular-nums}#history{height:96px}footer{margin-top:26px;font-size:12px;color:#acb7bd;line-height:1.6}.empty{border-left:3px solid #ffc575;padding:12px 16px;margin:20px 0 0;background:#24231f}button{background:#303b42;border:1px solid #63727b;color:#e7ecee;padding:9px 14px;border-radius:4px;cursor:pointer;font:inherit}button:focus-visible{outline:2px solid #80baf5;outline-offset:3px}[hidden]{display:none!important}@media(max-width:640px){body{padding:20px}header{display:block}.status{text-align:left;margin-top:12px}.bands{gap:12px}.band strong{font-size:23px}.band small{font-size:11px}.wake{display:block}.wake span{display:block;margin-top:8px}canvas{height:180px}}
+</style>
+<header><div><h1>Микрофон телефона</h1><p>Habab Home · подключение по ADB</p></div><div class="status" id="status" role="status">Ждём данные телефона…</div></header>
+<div class="empty" id="notice">Включите голосовую службу Habab. Для спектра нужен APK с поддержкой монитора. Если приложение ещё не обновлено, уровни здесь не появятся.</div>
+<main><section class="bands" aria-label="Уровни частот">
+<div class="band">Низкие<strong id="low">—</strong><small>80–300 Гц · dBFS</small><div class="meter"><i id="low-meter"></i></div></div>
+<div class="band">Средние<strong id="mid">—</strong><small>300–3000 Гц · dBFS</small><div class="meter"><i id="mid-meter"></i></div></div>
+<div class="band">Высокие<strong id="high">—</strong><small>3000–8000 Гц · dBFS</small><div class="meter"><i id="high-meter"></i></div></div>
+</section>
+<h2>Спектр · 24 полосы, логарифмическая шкала частоты</h2><canvas id="spectrum" aria-label="Спектр микрофона от 80 до 8000 Гц"></canvas><div class="axis"><span>80 Гц</span><span>300 Гц</span><span>1 кГц</span><span>3 кГц</span><span>8 кГц</span></div>
+<div class="wake" id="wake"><b id="wake-title" role="status">Ждём срабатывание wake word</b><span id="wake-time">—</span></div>
+<h2>Последние 20 секунд · вертикальная отметка при срабатывании wake word</h2><canvas id="history" aria-label="История громкости и срабатываний"></canvas>
+<p id="details">Источник: поток микрофона голосовой службы Habab, 16 кГц.</p>
+<h2>Срабатывания в этом окне</h2><ul id="events"><li>Пока нет срабатываний.</li></ul><button id="clear">Очистить историю окна</button>
+</main><footer>Спектр показывает тот же поток, который получает распознаватель Habab. Громкость сама по себе не означает распознанное слово. dBFS — уровень цифрового сигнала, не уровень шума в комнате в дБ SPL. Аудио не сохраняется; на компьютер передаются только числовые уровни и события. Держите окно BAT открытым.</footer>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), clamp=n=>Math.max(0,Math.min(1,(n+90)/90));
+let bins=null, series=[], events=[], session=null, count=null, sequence=null, lastFrame=0, pulseUntil=0, live=false;
+const phases={wake:'ожидание wake word',connecting:'подключение',listening:'слушает',thinking:'думает',speaking:'отвечает',error:'ошибка',stopped:'остановлена'};
+function unavailable(code){
+ live=false;bins=null;
+ for(const key of ['low','mid','high']){el(key).textContent='—';el(key+'-meter').style.width='0%'}
+ el('status').style.color='#ffc575';el('status').textContent=code==='adb_disconnected'?'ADB отключён':code==='stale'?'Звук не обновляется':'Ждём данные телефона…';
+ el('notice').hidden=false;
+ el('notice').textContent=code==='adb_disconnected'?'Проверьте USB и разрешение отладки на телефоне. После подключения перезапустите BAT.':code==='stale'?'Телефон перестал передавать новые кадры. Проверьте, запущена ли голосовая служба Habab.':'Включите голосовую службу Habab. Для спектра нужен APK с поддержкой монитора. Если приложение ещё не обновлено, уровни здесь не появятся.';
+}
+function accept(row){
+ if(row.error){unavailable(row.error);return}
+ if(row.schema!==1 || !Array.isArray(row.bins_db) || row.bins_db.length!==24 || !row.bins_db.every(Number.isFinite) || !['low_db','mid_db','high_db','rms_db','peak_db','wake_count','wake_at_ms','sequence'].every(k=>Number.isFinite(row[k]))){unavailable('invalid');return}
+ const key=row.session+':'+row.sequence;
+ if(key===sequence){if(performance.now()-lastFrame>2000)unavailable('stale');return}
+ sequence=key;lastFrame=performance.now();bins=row.bins_db;live=true;
+ el('notice').hidden=true;el('status').style.color=row.silenced===1?'#ffc575':'#76efd0';
+ el('status').textContent=row.silenced===1?'Android заглушил микрофон':'Поступает звук · 16 кГц';
+ for(const band of ['low','mid','high']){el(band).textContent=row[band+'_db'].toFixed(1);el(band+'-meter').style.width=100*clamp(row[band+'_db'])+'%'}
+ let fired=false;
+ if(session===row.session && count!==null && row.wake_count>count){
+   fired=true;pulseUntil=performance.now()+2000;
+   const time=new Date(row.wake_at_ms).toLocaleTimeString('ru-RU',{hour12:false});
+   events.unshift(time+' · wake word сработала');events=events.slice(0,20);
+   el('events').replaceChildren(...events.map(text=>{const li=document.createElement('li');li.textContent=text;return li}));
+   el('wake-time').textContent=time;
+ }
+ if(session!==row.session){series=[];el('wake-time').textContent=row.wake_at_ms>0?'Последнее на телефоне: '+new Date(row.wake_at_ms).toLocaleTimeString('ru-RU'):'—'}
+ session=row.session;count=row.wake_count;
+ series.push({at:performance.now(),db:row.rms_db,wake:fired});
+ el('details').textContent='Служба: '+(phases[row.phase]||row.phase)+' · общий уровень '+row.rms_db.toFixed(1)+' dBFS · пик '+row.peak_db.toFixed(1)+' dBFS'+(row.peak_db> -0.2?' · возможна перегрузка':'');
+}
+function canvas(id){const c=el(id),scale=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(c.width!==w*scale||c.height!==h*scale){c.width=w*scale;c.height=h*scale}const g=c.getContext('2d');g.setTransform(scale,0,0,scale,0,0);g.clearRect(0,0,w,h);return{g,w,h}}
+function draw(){
+ const now=performance.now();if(live&&now-lastFrame>2000)unavailable('stale');
+ let {g,w,h}=canvas('spectrum');
+ g.font='11px Segoe UI';g.fillStyle='#a7b3ba';
+ for(const db of [-20,-40,-60,-80]){const y=(1-clamp(db))*(h-20)+10;g.strokeStyle='#30383d';g.beginPath();g.moveTo(35,y);g.lineTo(w,y);g.stroke();g.fillText(db,5,y+4)}
+ if(bins)bins.forEach((db,i)=>{const bw=(w-42)/24,x=38+i*bw,v=clamp(db)*(h-20);g.fillStyle=i<7?'#69d3bc':i<19?'#80baf5':'#d2b5f7';g.fillRect(x,h-10-v,Math.max(1,bw-3),v)});
+ ({g,w,h}=canvas('history'));series=series.filter(p=>now-p.at<20000);
+ if(series.length){g.strokeStyle='#80baf5';g.lineWidth=1.5;g.beginPath();series.forEach((p,i)=>{const x=w*(1-(now-p.at)/20000),y=h-8-clamp(p.db)*(h-16);if(i===0)g.moveTo(x,y);else g.lineTo(x,y)});g.stroke();
+ for(const p of series.filter(p=>p.wake)){const x=w*(1-(now-p.at)/20000);g.strokeStyle='#76efd0';g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke()}}
+ el('wake').classList.toggle('fired',now<pulseUntil);
+ el('wake-title').textContent=now<pulseUntil?'WAKE WORD СРАБОТАЛА':count===null?'Ждём срабатывание wake word':'Срабатываний с запуска службы: '+count;
+ requestAnimationFrame(draw);
+}
+async function poll(){try{const r=await fetch('snapshot',{cache:'no-store',signal:AbortSignal.timeout(2000)});if(!r.ok)throw Error();accept(await r.json())}catch{unavailable('connection')}setTimeout(poll,100)}
+el('clear').onclick=()=>{series=[];events=[];el('events').replaceChildren();pulseUntil=0};
+draw();poll();
+</script></html>

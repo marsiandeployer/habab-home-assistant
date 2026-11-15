@@ -585,6 +585,7 @@ public final class VoiceService extends Service {
                 short[] inputSamples = new short[inputRate / 50];
                 PcmRateConverter inputResampler = legacyScoSampleRate ? new PcmRateConverter(8000, 16000) : null;
                 ArrayDeque<short[]> pending = new ArrayDeque<>();
+                try (VoiceMonitor monitor = new VoiceMonitor(getExternalFilesDir(null))) {
                 WakeClipBuffer wakeClip = new WakeClipBuffer(8);
                 boolean wakeClipActive = false;
                 long started = 0;
@@ -670,7 +671,7 @@ public final class VoiceService extends Service {
                             wakeClip.clear();
                             WakeMatchGate.MatchSource source = detector.lastMatchSource();
                             lastWakeSource = source == null ? "acoustic_model" : source.statusValue();
-                            wakeCount++; started = now; lastActivity = now;
+                            wakeCount++; monitor.wake(); started = now; lastActivity = now;
                             beginSession(now, detector.lastMatchAttempt(), recordWake ? capturedAt : -1);
                         }
                     } else if (client == null) {
@@ -709,7 +710,9 @@ public final class VoiceService extends Service {
                         } else if (pending.size() >= 400) failure = "voice_connection_too_slow";
                         else pending.add(java.util.Arrays.copyOf(samples, count));
                     }
+                    monitor.accept(samples, count, now, wakeCount, status, captureSilenced);
                     writeStatus(false);
+                }
                 }
             }
         } catch (Exception | LinkageError error) {
