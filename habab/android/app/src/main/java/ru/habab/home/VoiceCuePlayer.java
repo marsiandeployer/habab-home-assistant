@@ -24,7 +24,7 @@ final class VoiceCuePlayer implements AutoCloseable {
                    boolean legacyScoSampleRate, BooleanSupplier duplicateOutput) {
         this(manager, permitted, legacyScoSampleRate, duplicateOutput);
         errorAudio = code -> {
-            String name = VoiceErrorPrompt.resourceName(code);
+            String name = code;
             int resource = context.getResources().getIdentifier(name, "raw", context.getPackageName());
             if (resource == 0) throw new java.io.IOException("missing_error_prompt");
             try (java.io.InputStream input = context.getResources().openRawResource(resource)) {
@@ -150,9 +150,11 @@ final class VoiceCuePlayer implements AutoCloseable {
         this(factory, audible); this.errorAudio = errorAudio;
     }
 
-    CompletableFuture<Boolean> play(VoiceSessionSignals.Cue cue) { return play(cue, null); }
+    CompletableFuture<Boolean> play(VoiceSessionSignals.Cue cue) { return play(cue, null, null); }
 
-    CompletableFuture<Boolean> play(VoiceSessionSignals.Cue cue, String failureCode) {
+    CompletableFuture<Boolean> play(VoiceSessionSignals.Cue cue, String failureCode) { return play(cue, failureCode, null); }
+
+    CompletableFuture<Boolean> play(VoiceSessionSignals.Cue cue, String failureCode, String provider) {
         CompletableFuture<Boolean> completion = new CompletableFuture<>();
         if (cue == VoiceSessionSignals.Cue.NONE) { completion.complete(false); return completion; }
         try {
@@ -166,7 +168,10 @@ final class VoiceCuePlayer implements AutoCloseable {
                         short[] pcm = VoiceCuePcm.create(cue);
                         if (cue == VoiceSessionSignals.Cue.ERROR && failureCode != null) {
                             try {
-                                short[] spoken = errorAudio.load(failureCode);
+                                String prompt = VoiceErrorPrompt.resourceName(failureCode);
+                                short[] spoken = errorAudio.load(prompt);
+                                String prefix = VoiceErrorPrompt.providerResource(provider, failureCode);
+                                if (spoken != null && prefix != null) spoken = VoiceErrorPrompt.combine(errorAudio.load(prefix), spoken);
                                 if (spoken != null) {
                                     int gap = VoiceCuePcm.RATE / 10;
                                     short[] combined = java.util.Arrays.copyOf(pcm, pcm.length + gap + spoken.length);

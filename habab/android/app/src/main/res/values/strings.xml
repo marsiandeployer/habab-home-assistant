@@ -194,4 +194,8 @@
     <string name="voice_notification_stopped_title">Слушание выключено</string>
     <string name="voice_notification_stopped">Микрофон выключен. Фраза активации больше не прослушивается.</string>
     <string name="voice_notification_stop_failed">Служба голоса остановлена, но освобождение микрофона не подтверждено. Откройте Habab для проверки.</string>
+    <string name="voice_connection_check">Проверить голосовой сервис без микрофона</string>
+    <string name="voice_connection_check_ok">Голосовая сессия успешно создана и закрыта. Микрофон и воспроизведение не запускались.</string>
+    <string name="voice_error_busy">Помощник занят предыдущей командой. Дождитесь завершения или отмените задачу в чате.</string>
+    <string name="voice_error_runtime">Внутренний сервис помощника Habab недоступен. Откройте приложение и раздел диагностики.</string>
 </resources>

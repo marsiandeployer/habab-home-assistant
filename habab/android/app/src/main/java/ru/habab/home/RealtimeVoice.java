@@ -45,7 +45,7 @@ final class RealtimeVoice implements AutoCloseable {
     private AudioTrack track;
     private AudioTrack secondaryTrack;
     private String sessionId, outputItem;
-    private String negotiatedProvider, negotiatedModel;
+    private String negotiatedProvider, negotiatedModel, negotiatedService;
     private volatile java.time.ZoneId homeZone;
     private long lastContextUpdate;
     private final long activatedAt;
@@ -86,12 +86,20 @@ final class RealtimeVoice implements AutoCloseable {
         this.toolSession = new VoiceToolSession(activatedAt);
     }
 
+    String knownProvider() { return VoiceProviderContext.normalize(negotiatedService); }
+    String failureProvider(String code) {
+        String known = knownProvider();
+        if (!known.isEmpty() || code.startsWith("voice_authorization") || "invalid_voice_authorization".equals(code)) return known;
+        return credentials.selectedProvider();
+    }
+
     void start() throws Exception {
         long httpStarted = android.os.SystemClock.elapsedRealtime();
         JSONObject connection = credentials.call("session", new JSONObject().put("client", "native_v2"));
         timing("session_http_ms", android.os.SystemClock.elapsedRealtime() - httpStarted);
         if (!"native_v2".equals(connection.optString("client"))) throw new IOException("unsupported_voice_protocol");
         negotiatedProvider = connection.getString("provider"); negotiatedModel = connection.getString("model");
+        negotiatedService = "habab".equals(connection.optString("transport")) ? "habab" : VoiceProviderContext.normalize(negotiatedProvider);
         homeZone = java.time.ZoneId.of(connection.getJSONObject("voice_context").getString("time_zone"));
         lastContextUpdate = android.os.SystemClock.elapsedRealtime();
         synchronized (outputLock) {

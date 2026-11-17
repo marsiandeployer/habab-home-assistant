@@ -21,6 +21,7 @@ final class VoiceCredentials implements AutoCloseable {
     private static final Object STORAGE_LOCK = new Object();
     private static long storageGeneration;
     private final Context context;
+    private volatile String diagnosticAccessToken;
     private final VoiceRequestGate requests = new VoiceRequestGate();
     private final VoiceRequestGate interactions = new VoiceRequestGate();
     private final OkHttpClient http = new OkHttpClient.Builder()
@@ -125,13 +126,15 @@ final class VoiceCredentials implements AutoCloseable {
             }
             synchronized (STORAGE_LOCK) {
                 if (generation != storageGeneration) throw new IOException("voice_authorization_expired");
-                return data.getString("access_token");
+                String accessToken = data.getString("access_token");
+                diagnosticAccessToken = accessToken;
+                return accessToken;
             }
         }
     }
 
     JSONObject call(String route, JSONObject body) throws Exception {
-        if (!route.equals("session") && !route.equals("turn") && !route.equals("context")
+        if (!route.equals("session") && !route.equals("stop") && !route.equals("turn") && !route.equals("context")
                 && !route.equals("transcript") && !route.equals("native_voice_route"))
             throw new IOException("invalid_voice_route");
         VoiceRequestGate scope = route.equals("transcript") || route.equals("native_voice_route") ? null : interactions;
@@ -158,9 +161,41 @@ final class VoiceCredentials implements AutoCloseable {
         }
     }
 
+    String selectedProvider() {
+        java.util.concurrent.CompletableFuture<String> result = new java.util.concurrent.CompletableFuture<>();
+        WebSocket socket = null;
+        try {
+            final String bearer = diagnosticAccessToken;
+            if (bearer == null) return "";
+            socket = http.newWebSocket(new Request.Builder().url("ws://127.0.0.1:8123/api/websocket").build(), new WebSocketListener() {
+                @Override public void onMessage(WebSocket ws, String text) {
+                    try {
+                        JSONObject message = new JSONObject(text);
+                        String kind = message.optString("type");
+                        if ("auth_required".equals(kind)) ws.send(new JSONObject().put("type", "auth").put("access_token", bearer).toString());
+                        else if ("auth_ok".equals(kind)) ws.send(new JSONObject().put("id", 1).put("type", "habab_home/providers/list").toString());
+                        else if ("auth_invalid".equals(kind)) result.complete("");
+                        else if (message.optInt("id", -1) == 1 && "result".equals(kind)) {
+                            JSONObject payload = message.optJSONObject("result");
+                            result.complete(message.optBoolean("success") && payload != null ? VoiceProviderContext.selected(payload) : "");
+                        }
+                    } catch (org.json.JSONException ignored) { result.complete(""); }
+                }
+                @Override public void onFailure(WebSocket ws, Throwable error, Response response) { result.complete(""); }
+                @Override public void onClosed(WebSocket ws, int code, String reason) { result.complete(""); }
+            });
+            try (VoiceRequestGate.Ticket ticket = requests.register(socket::cancel)) {
+                if (ticket == null) return "";
+                return result.get(1500, TimeUnit.MILLISECONDS);
+            }
+        } catch (Exception ignored) { return ""; }
+        finally { if (socket != null) socket.cancel(); }
+    }
+
     void cancelInteractions() { interactions.close(); }
 
     @Override public void close() {
+        diagnosticAccessToken = null;
         interactions.close();
         requests.close(); http.dispatcher().cancelAll(); http.connectionPool().evictAll();
     }

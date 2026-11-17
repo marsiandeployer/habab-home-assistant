@@ -1,0 +1,42 @@
+{
+  "synthesis_provider": "openai",
+  "model": "gpt-4o-mini-tts",
+  "voice": "coral",
+  "sample_rate": 24000,
+  "format": "s16le_mono",
+  "phrases": {
+    "voice_error_authorization": "Нужно заново войти в домашний сервер. Откройте приложение и войдите в Home Assistant.",
+    "voice_error_key": "Подключение отклонено. Откройте раздел AI и проверьте ключ, права доступа и лимиты сервиса.",
+    "voice_error_limit": "Сервис ограничил количество запросов. Немного подождите и проверьте лимиты в личном кабинете провайдера.",
+    "voice_error_timeout": "Не дождался ответа сервиса. Проверьте интернет и повторите обращение.",
+    "voice_error_service": "Сейчас недоступен. Откройте раздел AI и проверьте подключение к этому сервису.",
+    "voice_error_settings": "Голосовой сервис не подключён. Откройте раздел AI и подключите Habab.ru, Gemini или OpenAI.",
+    "voice_error_microphone": "Не удалось включить микрофон. Проверьте разрешение на запись звука в настройках Android.",
+    "voice_error_audio": "Не удалось включить звук. Проверьте громкость и подключение колонки.",
+    "voice_error_assistant": "Не удалось выполнить команду. Проверьте состояние устройства в приложении перед повтором.",
+    "voice_error_connection": "Не удалось установить голосовое соединение. Откройте раздел AI и проверьте подключение.",
+    "voice_provider_gemini": "Голосовой сервис Джемини.",
+    "voice_provider_openai": "Голосовой сервис Опен эй ай.",
+    "voice_provider_habab": "Голосовой сервис Хабаб точка ру.",
+    "voice_error_runtime": "Внутренний сервис помощника Хабаб недоступен. Откройте приложение и раздел диагностики.",
+    "voice_error_busy": "Помощник занят предыдущей командой. Дождитесь её завершения или отмените задачу в чате."
+  },
+  "processing": "Trim leading and trailing silence; speed 1.15; loudnorm -20 LUFS / -3 dBTP",
+  "pcm_sha256": {
+    "voice_error_authorization": "59c093de3b47930963bc816aecaf935a5fdb62ddbe327009c62545484df4132c",
+    "voice_error_key": "867224b78c8bc8202381c0dc6086a9272dcb90e04a11b4f99a8a2dc8e01808b3",
+    "voice_error_limit": "f1e2a8280ce3249be9af65e077e9f9ad420dc04bc7be181fc4005c123653d99d",
+    "voice_error_timeout": "5909a35d1e07f589db11a46d64c66aea3437e6c4d42f340893374b2f084c4cd4",
+    "voice_error_service": "b9d6aaf38983e90c550d8198745179a7ae70c818ec9b5e2da072883abbed479e",
+    "voice_error_settings": "847b6c06edb10156e8bb95349fb6d1098cfe9dc64bb004e3d7b3f58595634abe",
+    "voice_error_microphone": "8e4fab4b28b04f920f625990596df55ee5d63d007890680fa2cd3d5d2dc64005",
+    "voice_error_audio": "ff95c3f7b3445e10fe13413509cca23b5de2ca0854842432d719ba2f3eb955e7",
+    "voice_error_assistant": "519af55942cec6fbe345335b26fda75c617582df4902d1ce7e65dab35c58e043",
+    "voice_error_connection": "ac0a32506076b2390936fc154bd2eb041c4e0b23ec30679444fe766c994bd1ca",
+    "voice_provider_gemini": "96712652d7baa756860215dbae3a032c3561dcf27df631aa71791456fe81cd35",
+    "voice_provider_openai": "b66e71b565f73d4aa580244bb14f02e2ba52f7fd68dea779e105d9b686279f91",
+    "voice_provider_habab": "9d6944f8dd6f26471dfea3f663d49ebece45e32782f4965f846352e1f0adb691",
+    "voice_error_runtime": "19ac37cd5ef03946f957b161befe349c829ac81fc90954dd1fc0838dad8c6b39",
+    "voice_error_busy": "59af790b5114e49e4efbe916c01bf987343dce06c5ccb69080473b5002137219"
+  }
+}

@@ -45,6 +45,9 @@ public final class VoiceService extends Service {
     private volatile WakeEngineInfo activeWakeEngine;
     private volatile String requestedWakeEngine = "vosk";
     private volatile String failure;
+    private volatile String voiceErrorProvider = "";
+    private volatile String voiceErrorType = "";
+    private volatile int voiceErrorHttpStatus = -1;
     private volatile String finishTrigger;
     private volatile boolean endRequested;
     private volatile long lastActivity;
@@ -455,10 +458,32 @@ public final class VoiceService extends Service {
         return context.getString(text);
     }
 
+    static void saveConnectionProbe(Context context, String code, String provider, String type, int httpStatus) {
+        try {
+            JSONObject safe = new JSONObject().put("at", System.currentTimeMillis()).put("stage", "connection_probe")
+                    .put("code", code == null ? "ok" : VoiceFailure.normalize(code))
+                    .put("provider", VoiceProviderContext.normalize(provider)).put("type", type).put("http_status", httpStatus);
+            File external = context.getExternalFilesDir(null);
+            if (external != null) VoiceStatusFile.write(new File(external, "voice-last-error.json").toPath(), safe.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) { /* Diagnostics may not change the connection result. */ }
+    }
+
     private void recordFailure(String code) {
         lastError = VoiceFailure.normalize(code); lastErrorAt = System.currentTimeMillis();
         android.util.Log.w("HababVoiceConnection", "stage=session_end code=" + lastError);
         getSharedPreferences("voice", 0).edit().putString("last_error", lastError).putLong("last_error_at", lastErrorAt).apply();
+        try {
+            JSONObject safe = new JSONObject().put("at", lastErrorAt).put("code", lastError)
+                    .put("provider", VoiceProviderContext.normalize(voiceErrorProvider))
+                    .put("type", voiceErrorType).put("http_status", voiceErrorHttpStatus);
+            byte[] snapshot = safe.toString().getBytes(StandardCharsets.UTF_8);
+            wakeClipWriter.execute(() -> {
+                try {
+                    File external = getExternalFilesDir(null);
+                    if (external != null) VoiceStatusFile.write(new File(external, "voice-last-error.json").toPath(), snapshot);
+                } catch (Exception ignored) { /* Error metadata must never stop listening. */ }
+            });
+        } catch (Exception ignored) { /* Only bounded codes and numeric metadata are exported. */ }
     }
 
     private void clearFailure() {
@@ -805,7 +830,7 @@ public final class VoiceService extends Service {
         firstPostCueFrameRecorded = false;
         timings.clear();
         finishTrigger = null;
-        voiceProvider = voiceModel = null; voiceConnectedAt = 0;
+        voiceProvider = voiceModel = null; voiceConnectedAt = 0; voiceErrorProvider = ""; voiceErrorType = ""; voiceErrorHttpStatus = -1;
         outputDeviceType = -1; outputDeviceName = "";
         endRequested = false;
         hasAudioFocus = manager.requestAudioFocus(audioFocus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
@@ -817,7 +842,13 @@ public final class VoiceService extends Service {
         RealtimeVoice client = new RealtimeVoice(this, new RealtimeVoice.Listener() {
             @Override public void phase(String value) { if (running && generation == attempt) { lastActivity = SystemClock.elapsedRealtime(); VoiceService.this.phase(value); } }
             @Override public void completed() { if (generation == attempt) { replies++; clearFailure(); } }
-            @Override public void failed(String code) { if (generation == attempt) failure = VoiceFailure.normalize(code); }
+            @Override public void failed(String code) {
+                if (generation == attempt) {
+                    RealtimeVoice current = realtime;
+                    voiceErrorProvider = current == null ? "" : current.knownProvider();
+                    failure = VoiceFailure.normalize(code);
+                }
+            }
             @Override public void ended() { if (running && generation == attempt) endRequested = true; }
             @Override public void reviewWake() {
                 if (generation != attempt || capturedAt < 0) return;
@@ -864,9 +895,15 @@ public final class VoiceService extends Service {
                     }
                     catch (Exception error) {
                         if (generation == attempt) {
-                            failure = VoiceFailure.code(error);
+                            String code = VoiceFailure.code(error);
+                            String provider = client.failureProvider(code);
+                            if (generation != attempt) { client.close(); return; }
+                            voiceErrorProvider = provider;
+                            voiceErrorType = error.getClass().getSimpleName();
+                            voiceErrorHttpStatus = error instanceof VoiceFailure ? ((VoiceFailure) error).httpStatus : -1;
+                            failure = code;
                             android.util.Log.w("HababVoiceConnection", "stage=session_start type="
-                                    + error.getClass().getSimpleName() + " code=" + failure);
+                                    + error.getClass().getSimpleName() + " code=" + failure + " provider=" + voiceErrorProvider);
                         }
                         client.close();
                     }
@@ -1050,7 +1087,7 @@ public final class VoiceService extends Service {
             lastCueAt = System.currentTimeMillis(); lastCueCompleted = false;
             lastCueElapsedRealtimeAt = SystemClock.elapsedRealtime();
             lastCueCompletedElapsedRealtimeAt = -1;
-            java.util.concurrent.CompletableFuture<Boolean> completion = cues.play(cue, cue == VoiceSessionSignals.Cue.ERROR ? lastError : null);
+            java.util.concurrent.CompletableFuture<Boolean> completion = cues.play(cue, cue == VoiceSessionSignals.Cue.ERROR ? lastError : null, voiceErrorProvider);
             completion.thenAccept(complete -> { synchronized (cueLock) { if (sequence == cueSequence) {
                 lastCueCompletedElapsedRealtimeAt = SystemClock.elapsedRealtime();
                 lastCueCompleted = complete;

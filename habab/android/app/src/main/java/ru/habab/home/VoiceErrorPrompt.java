@@ -8,12 +8,17 @@ import java.nio.ByteOrder;
 
 /** Bundled Russian PCM prompts, independent of network and installed TTS voices. */
 final class VoiceErrorPrompt {
-    static final int MAX_SAMPLES = VoiceCuePcm.RATE * 6;
+    static final int MAX_SAMPLES = VoiceCuePcm.RATE * 12;
     private VoiceErrorPrompt() {}
 
     static String resourceName(String code) {
         if (code == null) return "voice_error_connection";
         switch (code) {
+            case "busy": return "voice_error_busy";
+            case "runtime_error": case "runtime_start_failed": case "runtime_timeout":
+            case "not_installed": case "binary_changed": case "not_found": case "model_error":
+                return "voice_error_runtime";
+            case "provider_not_ready": return "voice_error_settings";
             case "voice_authorization_required": case "voice_authorization_expired":
             case "voice_authorization_not_saved": case "invalid_voice_authorization":
                 return "voice_error_authorization";
@@ -34,6 +39,28 @@ final class VoiceErrorPrompt {
                 return "voice_error_assistant";
             default: return "voice_error_connection";
         }
+    }
+
+    static String providerResource(String provider, String code) {
+        if (code == null || code.equals("busy") || code.startsWith("runtime_") || code.equals("not_installed")
+                || code.equals("binary_changed") || code.equals("not_found") || code.equals("model_error") || code.equals("voice_authorization_required") || code.equals("voice_authorization_expired")
+                || code.equals("voice_authorization_not_saved") || code.equals("invalid_voice_authorization")
+                || code.equals("microphone_unavailable") || code.equals("microphone_read_failed")
+                || code.equals("microphone_permission_revoked") || code.equals("voice_audio_busy")
+                || code.equals("voice_audio_interrupted") || code.equals("voice_signal_unavailable")
+                || code.equals("voice_playback_failed") || code.equals("voice_playback_unavailable")) return null;
+        if ("gemini".equals(provider)) return "voice_provider_gemini";
+        if ("openai".equals(provider)) return "voice_provider_openai";
+        if ("habab".equals(provider)) return "voice_provider_habab";
+        return null;
+    }
+
+    static short[] combine(short[] prefix, short[] body) {
+        if (prefix == null) return body;
+        int gap = VoiceCuePcm.RATE / 10;
+        short[] combined = java.util.Arrays.copyOf(prefix, prefix.length + gap + body.length);
+        System.arraycopy(body, 0, combined, prefix.length + gap, body.length);
+        return combined;
     }
 
     static short[] read(InputStream input) throws IOException {

@@ -412,6 +412,32 @@ public final class MainActivity extends Activity {
             public void afterTextChanged(android.text.Editable text) { }
         });
         updateSensitivity.run();
+        Button connectionCheck = new Button(this); connectionCheck.setText(R.string.voice_connection_check);
+        connectionCheck.setAllCaps(false);
+        connectionCheck.setOnClickListener(view -> {
+            connectionCheck.setEnabled(false);
+            operations.execute(() -> {
+                String result;
+                try (VoiceCredentials credentials = new VoiceCredentials(this)) {
+                    try {
+                        org.json.JSONObject session = credentials.call("session", new org.json.JSONObject().put("client", "native_v2"));
+                        String provider = "habab".equals(session.optString("transport")) ? "habab" : session.optString("provider");
+                        credentials.call("stop", new org.json.JSONObject().put("session_id", session.getString("session_id")));
+                        VoiceService.saveConnectionProbe(this, null, provider, "", 200);
+                        result = getString(R.string.voice_connection_check_ok);
+                    } catch (Exception error) {
+                        String code = VoiceFailure.code(error);
+                        String provider = credentials.selectedProvider();
+                        int status = error instanceof VoiceFailure ? ((VoiceFailure) error).httpStatus : -1;
+                        VoiceService.saveConnectionProbe(this, code, provider, error.getClass().getSimpleName(), status);
+                        result = VoiceService.failureLabel(this, code);
+                    }
+                }
+                String message = result;
+                handler.post(() -> { connectionCheck.setEnabled(true); if (!isFinishing()) message(message); });
+            });
+        });
+        form.addView(connectionCheck);
         CheckBox enabled = new CheckBox(this); enabled.setText(R.string.voice_enable);
         enabled.setChecked(getSharedPreferences("voice", 0).getBoolean("enabled", false)); form.addView(enabled);
         CheckBox wakeClips = new CheckBox(this); wakeClips.setText(R.string.voice_record_wake_clips);

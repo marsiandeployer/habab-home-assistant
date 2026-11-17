@@ -106,7 +106,7 @@ public class VoiceCuePlayerTest {
             public long played() { return pcm.length; }
             public void close() {}
         }, () -> true, code -> {
-            assertEquals("voice_authorization_expired", code);
+            assertEquals("voice_error_authorization", code);
             loaded.incrementAndGet(); return new short[VoiceCuePcm.RATE * 3];
         });
         try {
@@ -129,6 +129,21 @@ public class VoiceCuePlayerTest {
         try {
             assertTrue(player.play(VoiceSessionSignals.Cue.ERROR, "voice_timeout").get(1, TimeUnit.SECONDS));
             assertEquals(VoiceCuePcm.create(VoiceSessionSignals.Cue.ERROR).length, playedSamples.get());
+        } finally { player.close(); }
+    }
+
+    @Test public void namedProviderAndActionArePlayedAsOneSuppressedErrorSequence() throws Exception {
+        java.util.List<String> resources = new java.util.ArrayList<>();
+        AtomicInteger playedSamples = new AtomicInteger();
+        VoiceCuePlayer player = new VoiceCuePlayer(pcm -> new VoiceCuePlayer.Sink() {
+            public void play() { playedSamples.set(pcm.length); }
+            public long played() { return pcm.length; }
+            public void close() {}
+        }, () -> true, name -> { resources.add(name); return new short[VoiceCuePcm.RATE]; });
+        try {
+            assertTrue(player.play(VoiceSessionSignals.Cue.ERROR, "realtime_unavailable", "gemini").get(1, TimeUnit.SECONDS));
+            assertEquals(java.util.Arrays.asList("voice_error_service", "voice_provider_gemini"), resources);
+            assertEquals(VoiceCuePcm.create(VoiceSessionSignals.Cue.ERROR).length + VoiceCuePcm.RATE * 2 + VoiceCuePcm.RATE / 5, playedSamples.get());
         } finally { player.close(); }
     }
 
