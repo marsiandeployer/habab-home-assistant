@@ -427,6 +427,7 @@ public final class MainActivity extends Activity {
                         result = getString(R.string.voice_connection_check_ok);
                     } catch (Exception error) {
                         String code = VoiceFailure.code(error);
+                        AgentStartupDiagnostic.capture(this);
                         String provider = credentials.selectedProvider();
                         int status = error instanceof VoiceFailure ? ((VoiceFailure) error).httpStatus : -1;
                         VoiceService.saveConnectionProbe(this, code, provider, error.getClass().getSimpleName(), status);
