@@ -3,6 +3,8 @@ import asyncio
 import hashlib
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -20,6 +22,8 @@ from homeassistant.components.habab_home.setup_agent import (
     PROMPT,
     AgentError,
     SetupAgent,
+    RUNTIME_CONFIG_ENV_MAX_BYTES,
+    write_runtime_config,
     VOICE_TURN_EVENT_ID_KEY,
     VOICE_TURN_HASH_KEY,
     VOICE_TURN_METADATA_KEY,
@@ -1383,6 +1387,49 @@ class RuntimeContextTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
         self.assertEqual(json.loads(spawn.await_args.kwargs["env"]["OPENCODE_CONFIG_CONTENT"])["mcp"], {})
+
+    async def test_russian_prompts_preserve_text_without_exceeding_exec_environment_limit(self):
+        for count in (25000, 70000):
+            prompt = "Я" * count
+            settings = {"provider": "deepseek", "model": "deepseek-flash", "api_key": "fixture-selected-key"}
+            with tempfile.TemporaryDirectory() as directory:
+                agent = object.__new__(SetupAgent)
+                agent.instruction_prompt = AsyncMock(return_value=prompt)
+                agent.process = None
+                agent.fingerprint = None
+                agent.root = Path(directory)
+                agent.password = "fixture-password"
+                agent.control_token = "fixture-control-token"
+                async def executor(function, *args):
+                    return function(*args) if function is write_runtime_config else None
+                agent.hass = SimpleNamespace(async_add_executor_job=AsyncMock(side_effect=executor))
+                agent.settings = Mock(return_value=settings)
+                agent.prepare_directories = Mock()
+                agent.request = AsyncMock(return_value={})
+                with patch.dict("os.environ", {"HABAB_RUNTIME_KIND": ANDROID_PROOT_RUNTIME_KIND}):
+                    with patch("homeassistant.components.habab_home.setup_agent.asyncio.create_subprocess_exec",
+                               new_callable=AsyncMock, return_value=SimpleNamespace(returncode=None)) as spawn:
+                        await agent.ensure()
+                env = spawn.await_args.kwargs["env"]
+                if count == 25000:
+                    self.assertNotIn("OPENCODE_CONFIG", env)
+                    content = env["OPENCODE_CONFIG_CONTENT"]
+                    self.assertLess(len(content.encode()), RUNTIME_CONFIG_ENV_MAX_BYTES)
+                    if sys.platform.startswith("linux"):
+                        old = json.dumps(json.loads(content))
+                        with self.assertRaises(OSError) as error:
+                            subprocess.run([sys.executable, "-c", "pass"], env={"OPENCODE_CONFIG_CONTENT": old}, check=True)
+                        self.assertEqual(error.exception.errno, 7)
+                        subprocess.run([sys.executable, "-c", "pass"], env={"OPENCODE_CONFIG_CONTENT": content}, check=True)
+                else:
+                    self.assertNotIn("OPENCODE_CONFIG_CONTENT", env)
+                    path = Path(env["OPENCODE_CONFIG"])
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                    self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
+                    content = path.read_text()
+                config = json.loads(content)
+                self.assertEqual(config["agent"]["build"]["prompt"], prompt)
+                self.assertNotIn("fixture-selected-key", content)
 
     async def test_android_startup_deadline_allows_slow_ready_and_bounds_refusal(self):
         async def exercise_ready_after_13_seconds():

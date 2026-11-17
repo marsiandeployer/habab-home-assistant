@@ -7,12 +7,14 @@ and the HTTP password belong to this HA instance. No host daemon is contacted.
 import asyncio
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import re
 import secrets
 import signal
 import stat
+import tempfile
 import time
 from urllib.parse import urlsplit
 
@@ -62,6 +64,29 @@ from .voice_history import (
     VOICE_EVENT_PROTOCOL_KEY,
     decode_voice_event_part,
 )
+
+_LOGGER = logging.getLogger(__name__)
+RUNTIME_CONFIG_ENV_MAX_BYTES = 96 * 1024
+
+
+def write_runtime_config(directory, content):
+    """Spill large UTF-8 configs to a private atomic file, without provider keys."""
+    directory = Path(directory)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory.chmod(0o700)
+    descriptor, temporary_name = tempfile.mkstemp(prefix=".runtime-", dir=directory)
+    temporary = Path(temporary_name)
+    destination = directory / "runtime.json"
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return destination
+
 
 PORT = 4197
 EXA_CAPABILITY_PROTOCOL = "habab-exa-mcp-relay-v1"
@@ -510,13 +535,25 @@ class SetupAgent:
             }},
             "agent": {"build": {"prompt": prompt, "steps": 12}},
         }
+        # ASCII escaping expands Russian prompts past Linux's per-string exec limit.
+        # Keep ordinary configs in UTF-8; large valid owner instructions use a file.
+        content = json.dumps(config, ensure_ascii=False)
+        config_env = {"OPENCODE_CONFIG_CONTENT": content}
+        if len(content.encode("utf-8")) > RUNTIME_CONFIG_ENV_MAX_BYTES:
+            try:
+                config_path = await self.hass.async_add_executor_job(
+                    write_runtime_config, self.root / "config", content)
+            except OSError as error:
+                _LOGGER.warning("OpenCode configuration write failed (errno=%s)", error.errno)
+                raise AgentError("runtime_start_failed") from error
+            config_env = {"OPENCODE_CONFIG": str(config_path)}
         # Do not inherit host provider credentials, HOME, or an existing runtime.
         env = {key: os.environ[key] for key in ("PATH", "LANG", "TZ", "SSL_CERT_FILE") if key in os.environ}
         env.update({
             "HOME": str(self.root / "home"), "XDG_CONFIG_HOME": str(self.root / "config"),
             "XDG_DATA_HOME": str(self.root / "data"), "XDG_STATE_HOME": str(self.root / "state"),
             "XDG_CACHE_HOME": str(self.root / "cache"),
-            "OPENCODE_CONFIG_CONTENT": json.dumps(config),
+            **config_env,
             "OPENCODE_DISABLE_PROJECT_CONFIG": "true", "OPENCODE_DISABLE_AUTOUPDATE": "true",
             "OPENCODE_ENABLE_EXA": "0" if provider == "habab" else "1",
             "OPENCODE_SERVER_PASSWORD": self.password,
@@ -530,6 +567,7 @@ class SetupAgent:
                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
             )
         except OSError as error:
+            _LOGGER.warning("OpenCode process startup failed (errno=%s)", error.errno)
             raise AgentError("runtime_start_failed") from error
         self.fingerprint = fingerprint
         if runtime_kind == ANDROID_PROOT_RUNTIME_KIND:
