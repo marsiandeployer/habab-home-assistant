@@ -99,4 +99,37 @@ public class VoiceCuePlayerTest {
         assertTrue(energy > 100000); assertEquals(0, start[0]); assertEquals(0, start[start.length - 1]);
         for (int i = 1920; i < 3360; i++) assertEquals(0, end[i]);
     }
+    @Test public void bundledErrorSpeechSharesTheCueDrainAndOpeningNeverLoadsIt() throws Exception {
+        AtomicInteger loaded = new AtomicInteger(), playedSamples = new AtomicInteger();
+        VoiceCuePlayer player = new VoiceCuePlayer(pcm -> new VoiceCuePlayer.Sink() {
+            public void play() { playedSamples.set(pcm.length); }
+            public long played() { return pcm.length; }
+            public void close() {}
+        }, () -> true, code -> {
+            assertEquals("voice_authorization_expired", code);
+            loaded.incrementAndGet(); return new short[VoiceCuePcm.RATE * 3];
+        });
+        try {
+            assertTrue(player.play(VoiceSessionSignals.Cue.START, "voice_authorization_expired").get(1, TimeUnit.SECONDS));
+            assertEquals(0, loaded.get());
+            assertTrue(player.play(VoiceSessionSignals.Cue.ERROR, "voice_authorization_expired").get(1, TimeUnit.SECONDS));
+            assertEquals(1, loaded.get());
+            assertEquals(VoiceCuePcm.create(VoiceSessionSignals.Cue.ERROR).length + VoiceCuePcm.RATE / 10 + VoiceCuePcm.RATE * 3, playedSamples.get());
+            assertEquals("voice_error_authorization", player.diagnostics().get("prompt"));
+        } finally { player.close(); }
+    }
+
+    @Test public void missingSpeechStillPlaysTheErrorBeeps() throws Exception {
+        AtomicInteger playedSamples = new AtomicInteger();
+        VoiceCuePlayer player = new VoiceCuePlayer(pcm -> new VoiceCuePlayer.Sink() {
+            public void play() { playedSamples.set(pcm.length); }
+            public long played() { return pcm.length; }
+            public void close() {}
+        }, () -> true, code -> { throw new java.io.IOException("missing"); });
+        try {
+            assertTrue(player.play(VoiceSessionSignals.Cue.ERROR, "voice_timeout").get(1, TimeUnit.SECONDS));
+            assertEquals(VoiceCuePcm.create(VoiceSessionSignals.Cue.ERROR).length, playedSamples.get());
+        } finally { player.close(); }
+    }
+
 }

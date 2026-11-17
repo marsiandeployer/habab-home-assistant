@@ -147,7 +147,10 @@ final class VoiceCredentials implements AutoCloseable {
                     String code = "";
                     try { code = new JSONObject(response.peekBody(8192).string()).optString("message", ""); }
                     catch (org.json.JSONException ignored) { /* Never expose an upstream body. */ }
-                    throw VoiceFailure.fromHttp(response.code(), code);
+                    VoiceFailure failure = VoiceFailure.fromHttp(response.code(), code);
+                    android.util.Log.w("HababVoiceConnection", "stage=home_http route=" + route
+                            + " status=" + response.code() + " code=" + failure.getMessage());
+                    throw failure;
                 }
                 if (response.body() == null) throw new VoiceFailure("invalid_realtime_response");
                 return new JSONObject(response.body().string());

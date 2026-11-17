@@ -11,12 +11,27 @@ import java.util.function.BooleanSupplier;
 final class VoiceCuePlayer implements AutoCloseable {
     interface Sink extends AutoCloseable { void play(); long played(); default long frameCount() { return -1; } void close(); }
     interface Factory { Sink create(short[] samples); }
+    interface ErrorAudio { short[] load(String code) throws java.io.IOException; }
+    private ErrorAudio errorAudio = code -> null;
     private final Factory factory;
     private final BooleanSupplier audible;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private volatile Map<String, Object> diagnostics = Collections.singletonMap("stage", "idle");
     private volatile Map<String, Object> startDiagnostics = diagnostics;
     private boolean startCue;
+
+    VoiceCuePlayer(android.content.Context context, AudioManager manager, BooleanSupplier permitted,
+                   boolean legacyScoSampleRate, BooleanSupplier duplicateOutput) {
+        this(manager, permitted, legacyScoSampleRate, duplicateOutput);
+        errorAudio = code -> {
+            String name = VoiceErrorPrompt.resourceName(code);
+            int resource = context.getResources().getIdentifier(name, "raw", context.getPackageName());
+            if (resource == 0) throw new java.io.IOException("missing_error_prompt");
+            try (java.io.InputStream input = context.getResources().openRawResource(resource)) {
+                return VoiceErrorPrompt.read(input);
+            }
+        };
+    }
 
     VoiceCuePlayer(AudioManager manager) {
         this(manager, () -> true);
@@ -131,8 +146,13 @@ final class VoiceCuePlayer implements AutoCloseable {
     Map<String, Object> startDiagnostics() { return startDiagnostics; }
 
     VoiceCuePlayer(Factory factory, BooleanSupplier audible) { this.factory = factory; this.audible = audible; }
+    VoiceCuePlayer(Factory factory, BooleanSupplier audible, ErrorAudio errorAudio) {
+        this(factory, audible); this.errorAudio = errorAudio;
+    }
 
-    CompletableFuture<Boolean> play(VoiceSessionSignals.Cue cue) {
+    CompletableFuture<Boolean> play(VoiceSessionSignals.Cue cue) { return play(cue, null); }
+
+    CompletableFuture<Boolean> play(VoiceSessionSignals.Cue cue, String failureCode) {
         CompletableFuture<Boolean> completion = new CompletableFuture<>();
         if (cue == VoiceSessionSignals.Cue.NONE) { completion.complete(false); return completion; }
         try {
@@ -144,9 +164,25 @@ final class VoiceCuePlayer implements AutoCloseable {
                 try {
                     if (audible.getAsBoolean()) {
                         short[] pcm = VoiceCuePcm.create(cue);
+                        if (cue == VoiceSessionSignals.Cue.ERROR && failureCode != null) {
+                            try {
+                                short[] spoken = errorAudio.load(failureCode);
+                                if (spoken != null) {
+                                    int gap = VoiceCuePcm.RATE / 10;
+                                    short[] combined = java.util.Arrays.copyOf(pcm, pcm.length + gap + spoken.length);
+                                    System.arraycopy(spoken, 0, combined, pcm.length + gap, spoken.length);
+                                    pcm = combined;
+                                    diagnostic("prompt", "prompt", VoiceErrorPrompt.resourceName(failureCode));
+                                }
+                            } catch (java.io.IOException | RuntimeException unavailable) {
+                                diagnostic("prompt", "promptFailure", unavailable.getClass().getSimpleName());
+                            }
+                        }
                         try (Sink sink = factory.create(pcm)) {
                             long expectedFrames = sink.frameCount() >= 0 ? sink.frameCount() : pcm.length;
-                            sink.play(); long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+                            sink.play();
+                            long durationMs = pcm.length * 1000L / VoiceCuePcm.RATE;
+                            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(2000, durationMs + 1500));
                             diagnostic("drain", "expectedFrames", expectedFrames);
                             long played = sink.played();
                             while (System.nanoTime() < deadline && played < expectedFrames) {

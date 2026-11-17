@@ -348,7 +348,7 @@ public final class VoiceService extends Service {
                         if (running && current != null) { failure = "voice_audio_interrupted"; current.close(); }
                     }
                 }).build();
-        cues = new VoiceCuePlayer(manager, () -> hasAudioFocus, legacyScoSampleRate, this::duplicateOutputRequested);
+        cues = new VoiceCuePlayer(this, manager, () -> hasAudioFocus, legacyScoSampleRate, this::duplicateOutputRequested);
         IntentFilter routeFilter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(routeReceiver, routeFilter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(routeReceiver, routeFilter);
@@ -457,6 +457,7 @@ public final class VoiceService extends Service {
 
     private void recordFailure(String code) {
         lastError = VoiceFailure.normalize(code); lastErrorAt = System.currentTimeMillis();
+        android.util.Log.w("HababVoiceConnection", "stage=session_end code=" + lastError);
         getSharedPreferences("voice", 0).edit().putString("last_error", lastError).putLong("last_error_at", lastErrorAt).apply();
     }
 
@@ -861,7 +862,14 @@ public final class VoiceService extends Service {
                                 VoiceLifecycleTrace.Reason.CUE, wakeAttempt, wakeAt);
                         client.start(); if (!running || generation != attempt) client.close();
                     }
-                    catch (Exception error) { if (generation == attempt) failure = VoiceFailure.code(error); client.close(); }
+                    catch (Exception error) {
+                        if (generation == attempt) {
+                            failure = VoiceFailure.code(error);
+                            android.util.Log.w("HababVoiceConnection", "stage=session_start type="
+                                    + error.getClass().getSimpleName() + " code=" + failure);
+                        }
+                        client.close();
+                    }
                 }, "habab-voice-connect").start();
             });
         }
@@ -1042,7 +1050,7 @@ public final class VoiceService extends Service {
             lastCueAt = System.currentTimeMillis(); lastCueCompleted = false;
             lastCueElapsedRealtimeAt = SystemClock.elapsedRealtime();
             lastCueCompletedElapsedRealtimeAt = -1;
-            java.util.concurrent.CompletableFuture<Boolean> completion = cues.play(cue);
+            java.util.concurrent.CompletableFuture<Boolean> completion = cues.play(cue, cue == VoiceSessionSignals.Cue.ERROR ? lastError : null);
             completion.thenAccept(complete -> { synchronized (cueLock) { if (sequence == cueSequence) {
                 lastCueCompletedElapsedRealtimeAt = SystemClock.elapsedRealtime();
                 lastCueCompleted = complete;
