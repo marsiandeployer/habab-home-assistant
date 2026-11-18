@@ -773,6 +773,7 @@ public final class VoiceService extends Service {
                         } else if (pending.size() >= 400) failure = "voice_connection_too_slow";
                         else pending.add(java.util.Arrays.copyOf(samples, count));
                     }
+                    monitor.finishReason(finishTrigger);
                     monitor.accept(samples, count, now, wakeCount, status, captureSilenced,
                             detector.modelScore(), detector.modelScoreAtMillis(), captureEngineInfo.threshold,
                             captureEngineInfo.engineId);
@@ -945,7 +946,6 @@ public final class VoiceService extends Service {
     private synchronized void recordFinishTrigger(String value) {
         boolean changed = value == null ? finishTrigger != null : !value.equals(finishTrigger);
         finishTrigger = value;
-        if (monitor != null) monitor.finishReason(value);
         if (!changed) return;
         String logLine = VoiceFinishTrigger.logLine(value);
         if (logLine != null) android.util.Log.i("HababVoiceTiming", logLine);
