@@ -24,14 +24,15 @@ final class VoiceMonitorDialog implements AutoCloseable {
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private final ExecutorService activityReader = Executors.newSingleThreadExecutor();
     private final AtomicBoolean pending = new AtomicBoolean();
-    private final TextView status, levels, frequencies, score, log, journalState;
+    private final TextView status, levels, frequencies, score, log, journalState, localError;
     private final WakeScoreChart chart;
     private final ScrollView logScroll;
     private final File directory;
     private final VoiceCredentials credentials;
     private AlertDialog dialog;
     private volatile boolean closed;
-    private long heartbeat, wakeCount = -1;
+    private long heartbeat, wakeCount = -1, lastErrorAt;
+    private final long openedAt = System.currentTimeMillis();
     private boolean awakened;
     private JSONObject latestActivity;
     private String lastLog = "";
@@ -40,7 +41,7 @@ final class VoiceMonitorDialog implements AutoCloseable {
         @Override public void run() {
             if (closed) return;
             if (pending.compareAndSet(false, true)) reader.execute(() -> {
-                JSONObject row = null;
+                JSONObject row = null, failure = null;
                 try {
                     if (directory != null) {
                         long now = System.currentTimeMillis();
@@ -56,10 +57,18 @@ final class VoiceMonitorDialog implements AutoCloseable {
                             long age = now - candidate.getLong("at_ms");
                             if (candidate.optInt("schema") == 1 && age >= -2000 && age < 2000) row = candidate;
                         }
+                        File errorFile = new File(directory, "voice-last-error.json");
+                        if (errorFile.isFile() && errorFile.length() <= 16384) {
+                            JSONObject candidate = new JSONObject(new String(Files.readAllBytes(errorFile.toPath()), StandardCharsets.UTF_8));
+                            if (candidate.optLong("at") >= openedAt - 2000 && !"ok".equals(candidate.optString("code"))) failure = candidate;
+                        }
                     }
                 } catch (Exception ignored) { /* Missing samples are shown explicitly. */ }
-                JSONObject snapshot = row;
-                handler.post(() -> { pending.set(false); if (!closed) render(snapshot); });
+                JSONObject snapshot = row, errorSnapshot = failure;
+                handler.post(() -> {
+                    pending.set(false);
+                    if (!closed) { render(snapshot); renderError(errorSnapshot); }
+                });
             });
             handler.postDelayed(this, 250);
         }
@@ -85,6 +94,7 @@ final class VoiceMonitorDialog implements AutoCloseable {
         LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL);
         log = label(body, 12, true); log.setText(R.string.voice_activity_waiting);
         log.setLineSpacing(dp(3), 1f);
+        localError = label(body, 12, true); localError.setTextColor(0xffffb4a8); localError.setVisibility(View.GONE);
         TextView technical = label(body, 12, false); technical.setText(R.string.voice_activity_technical);
         technical.setTextColor(0xff90a0b5);
         LinearLayout details = new LinearLayout(activity); details.setOrientation(LinearLayout.VERTICAL);
@@ -162,6 +172,14 @@ final class VoiceMonitorDialog implements AutoCloseable {
         boolean follow = logScroll.getChildAt(0).getHeight() - logScroll.getScrollY() - logScroll.getHeight() < dp(40);
         log.setText(text); lastLog = text;
         if (follow) logScroll.post(() -> { if (!closed) logScroll.fullScroll(View.FOCUS_DOWN); });
+    }
+    private void renderError(JSONObject error) {
+        if (error == null || error.optLong("at") <= lastErrorAt) return;
+        lastErrorAt = error.optLong("at");
+        String code = VoiceFailure.normalize(error.optString("code"));
+        localError.setText(activity.getString(R.string.voice_error) + "\n"
+                + VoiceService.failureLabel(activity, code) + "\n" + code);
+        localError.setVisibility(View.VISIBLE);
     }
     private void render(JSONObject row) {
         try {
