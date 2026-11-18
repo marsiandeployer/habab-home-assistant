@@ -29,6 +29,8 @@ final class VoiceMonitorDialog implements AutoCloseable {
     private final ScrollView logScroll;
     private final File directory;
     private final VoiceCredentials credentials;
+    private final LinearLayout content;
+    private final boolean embedded;
     private AlertDialog dialog;
     private volatile boolean closed;
     private long heartbeat, wakeCount = -1, lastErrorAt;
@@ -36,6 +38,7 @@ final class VoiceMonitorDialog implements AutoCloseable {
     private boolean awakened;
     private JSONObject latestActivity;
     private String lastLog = "";
+    private String finishTrigger = "";
     private final VoiceConversationState conversation = new VoiceConversationState();
     private final Runnable connect = this::connectActivity;
     private final Runnable tick = new Runnable() {
@@ -76,10 +79,14 @@ final class VoiceMonitorDialog implements AutoCloseable {
     };
 
     VoiceMonitorDialog(Activity activity) {
+        this(activity, false);
+    }
+    VoiceMonitorDialog(Activity activity, boolean embedded) {
         this.activity = activity;
+        this.embedded = embedded;
         directory = activity.getExternalFilesDir(null);
         credentials = new VoiceCredentials(activity);
-        LinearLayout content = new LinearLayout(activity);
+        content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setBackgroundColor(0xff0b1018);
         int padding = dp(16);
@@ -87,6 +94,7 @@ final class VoiceMonitorDialog implements AutoCloseable {
         status = label(content, 14, false);
         chart = new WakeScoreChart(activity);
         content.addView(chart, new LinearLayout.LayoutParams(-1, dp(142)));
+        if (embedded) chart.setVisibility(View.GONE);
         TextView heading = label(content, 15, false);
         heading.setText(R.string.voice_activity_title);
         heading.setTextColor(0xff80caff);
@@ -105,12 +113,12 @@ final class VoiceMonitorDialog implements AutoCloseable {
         ScrollView detailScroll = new ScrollView(activity); detailScroll.addView(details);
         content.addView(detailScroll, content.indexOfChild(heading), new LinearLayout.LayoutParams(-1, dp(190)));
         detailScroll.setVisibility(View.GONE);
-        completion = label(body, 14, false);
+        logScroll.addView(body);
+        content.addView(logScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        completion = label(content, embedded ? 12 : 14, false);
         completion.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         completion.setText(R.string.voice_conversation_waiting);
         completion.setTextColor(0xff90a0b5);
-        logScroll.addView(body);
-        content.addView(logScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         TextView title = new TextView(activity);
         title.setText(R.string.voice_activity_screen_title); title.setTextSize(18);
         title.setTextColor(Color.WHITE); title.setPadding(padding, padding, padding, dp(4));
@@ -128,9 +136,11 @@ final class VoiceMonitorDialog implements AutoCloseable {
             detailScroll.setVisibility(detailScroll.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
             if (detailScroll.getVisibility() == View.VISIBLE) readFeedbackStatus();
         });
-        dialog = new AlertDialog.Builder(activity).setCustomTitle(titleBar)
-                .setView(content).setPositiveButton(android.R.string.ok, null).create();
-        dialog.setOnDismissListener(ignored -> close());
+        if (!embedded) {
+            dialog = new AlertDialog.Builder(activity).setCustomTitle(titleBar)
+                    .setView(content).setPositiveButton(android.R.string.ok, null).create();
+            dialog.setOnDismissListener(ignored -> close());
+        }
         render(null);
     }
     private int dp(int value) { return (int) (value * activity.getResources().getDisplayMetrics().density); }
@@ -147,6 +157,11 @@ final class VoiceMonitorDialog implements AutoCloseable {
             dialog.getWindow().setLayout(-1, -1);
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xff80caff);
+        handler.post(tick); handler.post(connect);
+    }
+    void attach(LinearLayout host) {
+        if (!embedded) throw new IllegalStateException("not_embedded");
+        host.addView(content, new LinearLayout.LayoutParams(-1, -1));
         handler.post(tick); handler.post(connect);
     }
     private void readFeedbackStatus() {
@@ -226,11 +241,20 @@ final class VoiceMonitorDialog implements AutoCloseable {
                     ? R.string.voice_conversation_running_after_end : R.string.voice_conversation_finished)
                 : state == VoiceConversationState.State.INTERRUPTED ? R.string.voice_conversation_interrupted
                 : state == VoiceConversationState.State.OFF ? R.string.voice_off : R.string.voice_conversation_waiting;
+        if (state == VoiceConversationState.State.FINISHED
+                && (latestActivity == null || !latestActivity.optBoolean("working"))) {
+            if (VoiceFinishTrigger.AUDIO_LIMIT.equals(finishTrigger)) label = R.string.voice_conversation_ended_limit;
+            else if (VoiceFinishTrigger.IDLE_20S.equals(finishTrigger)) label = R.string.voice_conversation_ended_idle;
+        }
         completion.setText(label);
         completion.setTextColor(state == VoiceConversationState.State.FINISHED ? 0xff73efb1
                 : state == VoiceConversationState.State.INTERRUPTED ? 0xffffb4a8 : 0xff90a0b5);
     }
     private void render(JSONObject row) {
+        if (latestActivity != null && !credentials.activityAuthorizationCurrent()) {
+            latestActivity = null; lastLog = ""; awakened = false;
+            log.setText(R.string.voice_activity_unavailable);
+        }
         try {
             if (row == null || !VoiceService.active) throw new IllegalStateException("no_fresh_capture");
             double rms = row.getDouble("rms_pcm"), peak = row.getDouble("peak_pcm");
@@ -249,6 +273,7 @@ final class VoiceMonitorDialog implements AutoCloseable {
             else score.setText(R.string.voice_monitor_score_waiting);
             chart.update(row, freshScore);
             long nextWake = row.optLong("wake_count");
+            finishTrigger = row.optString("finish_trigger");
             conversation.update(row.optString("phase"), nextWake);
             if (nextWake > 0 && nextWake != wakeCount) {
                 awakened = true; localError.setVisibility(View.GONE); renderActivity();
@@ -266,5 +291,7 @@ final class VoiceMonitorDialog implements AutoCloseable {
         closed = true; handler.removeCallbacks(tick); handler.removeCallbacks(connect);
         credentials.close(); reader.shutdownNow(); activityReader.shutdownNow();
         if (dialog != null && dialog.isShowing()) dialog.dismiss();
+        if (embedded && content.getParent() instanceof android.view.ViewGroup)
+            ((android.view.ViewGroup) content.getParent()).removeView(content);
     }
 }

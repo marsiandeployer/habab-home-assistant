@@ -34,4 +34,13 @@ public class VoiceActivityTextTest {
         assertFalse(result.contains("private reasoning"));
         assertTrue(result.contains("<script>actual plain text</script>"));
     }
+    @Test public void endingTaskRetainsObservedCommandWithoutClaimingItCompleted() throws Exception {
+        JSONObject prior = new JSONObject("{\"session_id\":\"s\",\"working\":true,\"activity\":{\"executor\":\"codex\",\"tools\":[{\"name\":\"bash\",\"status\":\"running\",\"input\":\"check door\"}]}}");
+        JSONObject done = VoiceActivityText.merge(prior, new JSONObject("{\"session_id\":\"s\",\"working\":false}"));
+        String text = VoiceActivityText.format(done, copy);
+        assertTrue(text.contains("check door")); assertFalse(text.contains("DONE"));
+        assertFalse(text.contains("RUNNING"));
+        JSONObject next = VoiceActivityText.merge(done, new JSONObject("{\"session_id\":\"s\",\"working\":true}"));
+        assertFalse(VoiceActivityText.format(next, copy).contains("check door"));
+    }
 }

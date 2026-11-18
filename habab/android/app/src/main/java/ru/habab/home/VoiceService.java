@@ -829,7 +829,7 @@ public final class VoiceService extends Service {
         diagnosticAttempt = wakeAttempt; diagnosticCapturedAt = capturedAt; diagnosticWakeAt = wakeAt;
         firstPostCueFrameRecorded = false;
         timings.clear();
-        finishTrigger = null;
+        recordFinishTrigger(null);
         voiceProvider = voiceModel = null; voiceConnectedAt = 0; voiceErrorProvider = ""; voiceErrorType = ""; voiceErrorHttpStatus = -1;
         outputDeviceType = -1; outputDeviceName = "";
         endRequested = false;
@@ -945,6 +945,7 @@ public final class VoiceService extends Service {
     private synchronized void recordFinishTrigger(String value) {
         boolean changed = value == null ? finishTrigger != null : !value.equals(finishTrigger);
         finishTrigger = value;
+        if (monitor != null) monitor.finishReason(value);
         if (!changed) return;
         String logLine = VoiceFinishTrigger.logLine(value);
         if (logLine != null) android.util.Log.i("HababVoiceTiming", logLine);

@@ -25,6 +25,7 @@ public class VoiceMonitorTest {
         Files.createFile(request);
         try (VoiceMonitor monitor = new VoiceMonitor(directory.toFile())) {
             monitor.wake(.812);
+            monitor.finishReason(VoiceFinishTrigger.AUDIO_LIMIT);
             monitor.accept(tone(), VoiceSpectrum.SIZE, 2000, 3, "wake", 0, .123, System.currentTimeMillis(), .724, "livekit");
             long until = System.nanoTime() + 2_000_000_000L;
             while (!Files.exists(output) && System.nanoTime() < until) Thread.sleep(5);
@@ -36,6 +37,7 @@ public class VoiceMonitorTest {
             assertEquals(.812, row.getDouble("wake_score"), .000001);
             assertTrue(row.getLong("wake_at_ms") > 0);
             assertEquals(3, row.getInt("wake_count"));
+            assertEquals(VoiceFinishTrigger.AUDIO_LIMIT, row.getString("finish_trigger"));
         } finally {
             Files.deleteIfExists(output); Files.deleteIfExists(request); Files.delete(directory);
         }

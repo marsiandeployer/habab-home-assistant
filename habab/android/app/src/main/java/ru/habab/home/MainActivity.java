@@ -34,6 +34,8 @@ public final class MainActivity extends Activity {
     private WebView browser;
     private RuntimeStore store;
     private VoiceMonitorDialog microphoneMonitor;
+    private VoiceMonitorDialog embeddedVoiceMonitor;
+    private LinearLayout voiceActivityHost;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             if (launcherStartRequested) ensureServerStarted();
@@ -79,12 +81,14 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume(); foreground = true;
+        attachVoiceActivity();
         if (launcherStartRequested) ensureServerStarted();
         maybeStartVoiceIfReady();
     }
 
     @Override protected void onPause() {
         if (microphoneMonitor != null) { microphoneMonitor.close(); microphoneMonitor = null; }
+        if (embeddedVoiceMonitor != null) { embeddedVoiceMonitor.close(); embeddedVoiceMonitor = null; }
         foreground = false; super.onPause();
     }
 
@@ -140,6 +144,7 @@ public final class MainActivity extends Activity {
     }
 
     private void home() {
+        closeEmbeddedVoiceActivity();
         if (browser != null) { browser.destroy(); browser = null; }
         voicePageGeneration++; voiceSnapshotPending = false; voiceAuthorization.navigation();
         voiceButton = null;
@@ -272,6 +277,7 @@ public final class MainActivity extends Activity {
     private void openHome(String address) {
         if (busy) return;
         if (!LaunchStartup.localOrigin(address)) return;
+        closeEmbeddedVoiceActivity();
         startup.homeOpened = true;
         if (browser != null) { browser.destroy(); browser = null; }
         voicePageGeneration++; voiceSnapshotPending = false; voiceAuthorization.navigation();
@@ -279,7 +285,17 @@ public final class MainActivity extends Activity {
         Button back = new Button(this); back.setText(R.string.back); back.setOnClickListener(view -> home()); layout.addView(back);
         voiceButton = new Button(this);
         voiceButton.setAllCaps(false);
-        voiceButton.setOnClickListener(view -> enableVoice()); layout.addView(voiceButton);
+        voiceButton.setOnClickListener(view -> enableVoice());
+        LinearLayout voiceControls = new LinearLayout(this);
+        voiceControls.addView(voiceButton, new LinearLayout.LayoutParams(0, -2, 1));
+        Button journal = new Button(this); journal.setAllCaps(false);
+        journal.setText(R.string.voice_activity_title);
+        journal.setOnClickListener(view -> {
+            if (microphoneMonitor != null) microphoneMonitor.close();
+            microphoneMonitor = new VoiceMonitorDialog(this); microphoneMonitor.show();
+        });
+        voiceControls.addView(journal, new LinearLayout.LayoutParams(0, -2, 1));
+        layout.addView(voiceControls);
         updateVoiceButton();
         browser = new WebView(this);
         browser.getSettings().setJavaScriptEnabled(true); browser.getSettings().setDomStorageEnabled(true);
@@ -300,8 +316,23 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
-        layout.addView(browser, new LinearLayout.LayoutParams(-1, 0, 1)); setContentView(layout);
+        layout.addView(browser, new LinearLayout.LayoutParams(-1, 0, 1));
+        voiceActivityHost = new LinearLayout(this);
+        voiceActivityHost.setOrientation(LinearLayout.VERTICAL);
+        int journalHeight = Math.min(260, getResources().getConfiguration().screenHeightDp / 3);
+        layout.addView(voiceActivityHost, new LinearLayout.LayoutParams(-1,
+                (int) (journalHeight * getResources().getDisplayMetrics().density)));
+        setContentView(layout); attachVoiceActivity();
         state = null; browser.loadUrl(address);
+    }
+    private void attachVoiceActivity() {
+        if (voiceActivityHost == null || embeddedVoiceMonitor != null) return;
+        embeddedVoiceMonitor = new VoiceMonitorDialog(this, true);
+        embeddedVoiceMonitor.attach(voiceActivityHost);
+    }
+    private void closeEmbeddedVoiceActivity() {
+        if (embeddedVoiceMonitor != null) embeddedVoiceMonitor.close();
+        embeddedVoiceMonitor = null; voiceActivityHost = null;
     }
 
     private void voiceSettings() {
@@ -606,7 +637,7 @@ public final class MainActivity extends Activity {
             } else if (next == LaunchStartup.Action.START) {
                     preferences.edit().putBoolean(ServerService.PREF_AUTO_START_ATTEMPTED, true).apply();
                 startServer();
-            } else if (next == LaunchStartup.Action.OPEN && browser == null) {
+            } else if (next == LaunchStartup.Action.OPEN && browser == null && microphoneMonitor == null) {
                 openHome();
             }
         } catch (RuntimeException error) {
@@ -914,6 +945,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         handler.removeCallbacks(refresh);
         voicePageGeneration++; voiceAuthorization.navigation();
+        closeEmbeddedVoiceActivity();
         operations.shutdown(); if (browser != null) { browser.destroy(); browser = null; } super.onDestroy();
     }
 }

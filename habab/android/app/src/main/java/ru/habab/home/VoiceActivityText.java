@@ -16,11 +16,20 @@ final class VoiceActivityText {
             }
             java.util.Iterator<String> keys = event.keys();
             while (keys.hasNext()) { String key = keys.next(); result.put(key, event.get(key)); }
-            if (event.has("working") && !event.optBoolean("working")) result.remove("activity");
+            if (event.optBoolean("working") && (previous == null || !previous.optBoolean("working")))
+                result.remove("last_activity");
+            if (event.has("working") && !event.optBoolean("working")) {
+                JSONObject observed = result.optJSONObject("activity");
+                if (observed != null) result.put("last_activity", observed);
+                result.remove("activity");
+            }
         } catch (org.json.JSONException ignored) { return event; }
         return result;
     }
     private static void tools(StringBuilder out, JSONArray calls, IntFunction<String> copy) {
+        tools(out, calls, copy, false);
+    }
+    private static void tools(StringBuilder out, JSONArray calls, IntFunction<String> copy, boolean historical) {
         if (calls == null) return;
         for (int i = Math.max(0, calls.length() - 4); i < calls.length(); i++) {
             JSONObject call = calls.optJSONObject(i);
@@ -28,7 +37,8 @@ final class VoiceActivityText {
             String status = call.optString("status");
             int label = "completed".equals(status) ? R.string.voice_activity_completed
                     : "error".equals(status) ? R.string.voice_activity_failed
-                    : "running".equals(status) ? R.string.voice_activity_running : R.string.voice_activity_pending;
+                    : "running".equals(status) ? (historical ? R.string.voice_activity_last_running
+                        : R.string.voice_activity_running) : R.string.voice_activity_pending;
             out.append("\n").append(call.optString("name", "tool")).append(" · ").append(copy.apply(label)).append('\n');
             for (String field : new String[]{"input", "output", "error"}) {
                 String value = call.optString(field);
@@ -60,6 +70,12 @@ final class VoiceActivityText {
             if (!model.isEmpty()) out.append(" / ").append(model);
             out.append('\n');
             if (activity != null) tools(out, activity.optJSONArray("tools"), copy);
+        } else {
+            JSONObject observed = event.optJSONObject("last_activity");
+            if (observed != null && observed.optJSONArray("tools") != null) {
+                out.append("\n").append(copy.apply(R.string.voice_activity_last_observation)).append('\n');
+                tools(out, observed.optJSONArray("tools"), copy, true);
+            }
         }
         String result = out.toString().trim();
         if (result.length() > 24000) result = result.substring(result.length() - 24000) + "\n" + copy.apply(R.string.voice_activity_truncated);

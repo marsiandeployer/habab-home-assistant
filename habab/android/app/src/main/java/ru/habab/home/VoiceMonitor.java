@@ -22,8 +22,10 @@ final class VoiceMonitor implements AutoCloseable {
     private long checkedAt, publishedAt, sequence, wakeAt;
     private boolean enabled;
     private double wakeScore = Double.NaN;
+    private volatile String finishTrigger;
 
     VoiceMonitor(File directory) { this.directory = directory; }
+    void finishReason(String value) { finishTrigger = value; }
     void wake(double score) { wakeAt = System.currentTimeMillis(); wakeScore = score; }
 
     void accept(short[] pcm, int count, long now, long wakeCount, String phase, int silenced,
@@ -47,6 +49,7 @@ final class VoiceMonitor implements AutoCloseable {
         for (int i = 0; i < frame.length; i++) frame[i] = ring[(offset + i) % ring.length];
         long at = System.currentTimeMillis(), seq = ++sequence, wake = wakeAt;
         double accepted = wakeScore;
+        String endedBy = finishTrigger;
         writer.execute(() -> {
             try {
                 double[] powers = spectrum.analyse(frame);
@@ -63,6 +66,7 @@ final class VoiceMonitor implements AutoCloseable {
                         .put("peak_db", VoiceSpectrum.db(peak * (double) peak / (32768.0 * 32768.0)))
                         .put("wake_count", wakeCount).put("wake_at_ms", wake)
                         .put("phase", phase).put("silenced", silenced);
+                if (endedBy != null) row.put("finish_trigger", endedBy);
                 row.put("wake_engine", engine).put("threshold", threshold)
                         .put("score_at_ms", scoreAt);
                 if (Double.isFinite(score)) row.put("model_score", score);
