@@ -23,6 +23,7 @@ final class VoiceCredentials implements AutoCloseable {
     private final Context context;
     private volatile String diagnosticAccessToken;
     private volatile long diagnosticGeneration = -1;
+    private volatile String activityOwner = "";
     private final VoiceRequestGate requests = new VoiceRequestGate();
     private final VoiceRequestGate interactions = new VoiceRequestGate();
     private final OkHttpClient http = new OkHttpClient.Builder()
@@ -201,6 +202,7 @@ final class VoiceCredentials implements AutoCloseable {
 
     /** Read the owner's existing conversation events; never creates a voice/chat session. */
     void subscribeActivity(ActivityListener listener) throws Exception {
+        activityOwner = "";
         final String bearer = token(null);
         final long generation;
         synchronized (STORAGE_LOCK) {
@@ -227,9 +229,15 @@ final class VoiceCredentials implements AutoCloseable {
                     String type = message.optString("type");
                     if ("auth_required".equals(type))
                         ws.send(new JSONObject().put("type", "auth").put("access_token", bearer).toString());
-                    else if ("auth_ok".equals(type))
+                    else if ("auth_ok".equals(type)) {
                         ws.send(new JSONObject().put("id", 1).put("type", "habab_home/realtime/subscribe")
                                 .put("monitor", true).toString());
+                        ws.send(new JSONObject().put("id", 2).put("type", "auth/current_user").toString());
+                    } else if ("result".equals(type) && message.optInt("id") == 2) {
+                        JSONObject user = message.optBoolean("success") ? message.optJSONObject("result") : null;
+                        String id = user == null ? "" : user.optString("id");
+                        activityOwner = user != null && user.optBoolean("is_admin") && id.matches("[a-f0-9]{32}") ? id : "";
+                    }
                     else if ("auth_invalid".equals(type) || "result".equals(type) && !message.optBoolean("success")) {
                         ws.cancel(); failed.run();
                     } else if ("event".equals(type) && message.optInt("id", -1) == 1) {
@@ -249,13 +257,15 @@ final class VoiceCredentials implements AutoCloseable {
 
     void cancelInteractions() { interactions.close(); }
 
+    String activityOwner() { return activityAuthorizationCurrent() ? activityOwner : ""; }
+
     boolean activityAuthorizationCurrent() {
         synchronized (STORAGE_LOCK) { return diagnosticGeneration == storageGeneration; }
     }
 
     @Override public void close() {
         diagnosticAccessToken = null;
-        diagnosticGeneration = -1;
+        diagnosticGeneration = -1; activityOwner = "";
         interactions.close();
         requests.close(); http.dispatcher().cancelAll(); http.connectionPool().evictAll();
     }

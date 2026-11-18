@@ -210,4 +210,11 @@
     <string name="voice_activity_failed">Ошибка</string>
     <string name="voice_activity_pending">Ожидание</string>
     <string name="voice_activity_truncated">Показан фрагмент вывода.</string>
+    <string name="voice_conversation_waiting">Ожидаю «эй дом».</string>
+    <string name="voice_conversation_finished">Разговор завершён — ожидаю «эй дом».</string>
+    <string name="voice_conversation_running_after_end">Разговор завершён. Задача ещё выполняется.</string>
+    <string name="voice_conversation_interrupted">Разговор прерван.</string>
+    <string name="voice_feedback_waiting">Статус сохранённых отзывов</string>
+    <string name="voice_feedback_summary">Отзывы на телефоне: %1$d · получены Habab: %2$d</string>
+    <string name="voice_feedback_unavailable">Не удалось прочитать квитанции отзывов для текущего входа.</string>
 </resources>

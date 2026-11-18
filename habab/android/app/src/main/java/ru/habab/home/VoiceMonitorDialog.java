@@ -24,7 +24,7 @@ final class VoiceMonitorDialog implements AutoCloseable {
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
     private final ExecutorService activityReader = Executors.newSingleThreadExecutor();
     private final AtomicBoolean pending = new AtomicBoolean();
-    private final TextView status, levels, frequencies, score, log, journalState, localError;
+    private final TextView status, levels, frequencies, score, log, journalState, localError, completion, feedback;
     private final WakeScoreChart chart;
     private final ScrollView logScroll;
     private final File directory;
@@ -36,6 +36,7 @@ final class VoiceMonitorDialog implements AutoCloseable {
     private boolean awakened;
     private JSONObject latestActivity;
     private String lastLog = "";
+    private final VoiceConversationState conversation = new VoiceConversationState();
     private final Runnable connect = this::connectActivity;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -95,22 +96,39 @@ final class VoiceMonitorDialog implements AutoCloseable {
         log = label(body, 12, true); log.setText(R.string.voice_activity_waiting);
         log.setLineSpacing(dp(3), 1f);
         localError = label(body, 12, true); localError.setTextColor(0xffffb4a8); localError.setVisibility(View.GONE);
-        TextView technical = label(body, 12, false); technical.setText(R.string.voice_activity_technical);
-        technical.setTextColor(0xff90a0b5);
         LinearLayout details = new LinearLayout(activity); details.setOrientation(LinearLayout.VERTICAL);
         score = label(details, 12, true);
         levels = label(details, 12, true);
         frequencies = label(details, 11, true);
         TextView explanation = label(details, 11, false); explanation.setText(R.string.voice_monitor_explanation);
-        body.addView(details); details.setVisibility(View.GONE);
-        technical.setOnClickListener(v -> details.setVisibility(details.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        feedback = label(details, 11, true); feedback.setText(R.string.voice_feedback_waiting);
+        ScrollView detailScroll = new ScrollView(activity); detailScroll.addView(details);
+        content.addView(detailScroll, content.indexOfChild(heading), new LinearLayout.LayoutParams(-1, dp(190)));
+        detailScroll.setVisibility(View.GONE);
+        completion = label(body, 14, false);
+        completion.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        completion.setText(R.string.voice_conversation_waiting);
+        completion.setTextColor(0xff90a0b5);
         logScroll.addView(body);
         content.addView(logScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         TextView title = new TextView(activity);
         title.setText(R.string.voice_activity_screen_title); title.setTextSize(18);
         title.setTextColor(Color.WHITE); title.setPadding(padding, padding, padding, dp(4));
         title.setBackgroundColor(0xff0b1018);
-        dialog = new AlertDialog.Builder(activity).setCustomTitle(title)
+        LinearLayout titleBar = new LinearLayout(activity);
+        titleBar.setOrientation(LinearLayout.HORIZONTAL); titleBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        titleBar.setBackgroundColor(0xff0b1018);
+        titleBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        android.widget.Button more = new android.widget.Button(activity);
+        more.setText("⋯"); more.setTextSize(22); more.setTextColor(0xff90a0b5);
+        more.setBackgroundColor(Color.TRANSPARENT);
+        more.setContentDescription(activity.getString(R.string.voice_activity_technical));
+        titleBar.addView(more, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        more.setOnClickListener(v -> {
+            detailScroll.setVisibility(detailScroll.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            if (detailScroll.getVisibility() == View.VISIBLE) readFeedbackStatus();
+        });
+        dialog = new AlertDialog.Builder(activity).setCustomTitle(titleBar)
                 .setView(content).setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnDismissListener(ignored -> close());
         render(null);
@@ -130,6 +148,23 @@ final class VoiceMonitorDialog implements AutoCloseable {
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xff80caff);
         handler.post(tick); handler.post(connect);
+    }
+    private void readFeedbackStatus() {
+        String owner = credentials.activityOwner();
+        if (owner.isEmpty()) { feedback.setText(R.string.voice_feedback_unavailable); return; }
+        reader.execute(() -> {
+            String value;
+            try {
+                JSONObject report = VoiceFeedbackStatus.read(activity.getFilesDir(), owner);
+                value = activity.getString(R.string.voice_feedback_summary,
+                        report.getInt("local_count"), report.getInt("server_received_count"))
+                        + "\n" + report.getJSONArray("recent").toString(2);
+            } catch (Exception ignored) { value = activity.getString(R.string.voice_feedback_unavailable); }
+            String text = value;
+            handler.post(() -> {
+                if (!closed && owner.equals(credentials.activityOwner())) feedback.setText(text);
+            });
+        });
     }
     private void connectActivity() {
         if (closed) return;
@@ -162,11 +197,11 @@ final class VoiceMonitorDialog implements AutoCloseable {
         if (lastLog.isEmpty()) log.setText(R.string.voice_activity_unavailable);
         journalState.setText(R.string.voice_activity_unavailable);
         journalState.setVisibility(View.VISIBLE);
-        journalState.setVisibility(View.VISIBLE);
         handler.removeCallbacks(connect); handler.postDelayed(connect, 5000);
     }
     private void renderActivity() {
         if (!awakened || latestActivity == null) return;
+        renderCompletion();
         String text = VoiceActivityText.format(latestActivity, activity::getString);
         if (text.isEmpty() || text.equals(lastLog)) return;
         boolean follow = logScroll.getChildAt(0).getHeight() - logScroll.getScrollY() - logScroll.getHeight() < dp(40);
@@ -180,6 +215,19 @@ final class VoiceMonitorDialog implements AutoCloseable {
         localError.setText(activity.getString(R.string.voice_error) + "\n"
                 + VoiceService.failureLabel(activity, code) + "\n" + code);
         localError.setVisibility(View.VISIBLE);
+        conversation.failed(); renderCompletion();
+    }
+    private void renderCompletion() {
+        VoiceConversationState.State state = conversation.state();
+        completion.setVisibility(state == VoiceConversationState.State.ACTIVE ? View.GONE : View.VISIBLE);
+        int label = state == VoiceConversationState.State.FINISHED
+                ? (latestActivity != null && latestActivity.optBoolean("working")
+                    ? R.string.voice_conversation_running_after_end : R.string.voice_conversation_finished)
+                : state == VoiceConversationState.State.INTERRUPTED ? R.string.voice_conversation_interrupted
+                : state == VoiceConversationState.State.OFF ? R.string.voice_off : R.string.voice_conversation_waiting;
+        completion.setText(label);
+        completion.setTextColor(state == VoiceConversationState.State.FINISHED ? 0xff73efb1
+                : state == VoiceConversationState.State.INTERRUPTED ? 0xffffb4a8 : 0xff90a0b5);
     }
     private void render(JSONObject row) {
         try {
@@ -200,12 +248,16 @@ final class VoiceMonitorDialog implements AutoCloseable {
             else score.setText(R.string.voice_monitor_score_waiting);
             chart.update(row, freshScore);
             long nextWake = row.optLong("wake_count");
-            if (nextWake > 0 && nextWake != wakeCount) { awakened = true; renderActivity(); }
-            wakeCount = nextWake;
+            conversation.update(row.optString("phase"), nextWake);
+            if (nextWake > 0 && nextWake != wakeCount) {
+                awakened = true; localError.setVisibility(View.GONE); renderActivity();
+            }
+            wakeCount = nextWake; renderCompletion();
         } catch (Exception unavailable) {
             status.setText(R.string.voice_monitor_waiting);
             levels.setText("RMS: —\nPeak: —"); frequencies.setText("");
             score.setText(R.string.voice_monitor_score_waiting); chart.unavailable();
+            if (!VoiceService.active) { conversation.update("off", wakeCount); renderCompletion(); }
         }
     }
     @Override public void close() {
