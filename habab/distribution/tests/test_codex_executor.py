@@ -413,5 +413,35 @@ class CodexExecutorTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("telegram", prompt)
 
 
+    async def test_command_is_visible_before_process_finishes_and_stays_redacted(self):
+        release = self.root / "release-command"
+        started = {"type": "item.started", "item": {"id": "live_1", "type": "command_execution",
+                   "command": "printf " + self.key, "aggregated_output": "", "status": "in_progress"}}
+        done = {"type": "item.completed", "item": {"id": "live_1", "type": "command_execution",
+                "command": "printf " + self.key, "aggregated_output": self.key,
+                "exit_code": 0, "status": "completed"}}
+        self.fixture(self.events([started]) + "\nimport time\nfrom pathlib import Path\n"
+            + "while not Path(" + repr(str(release)) + ").exists(): time.sleep(.01)\n"
+            + "print(" + repr(json.dumps(done)) + ", flush=True)\n"
+            + "print(" + repr(json.dumps(self.final_event())) + ", flush=True)\n")
+        task = asyncio.create_task(self.run_cli())
+        try:
+            async with asyncio.timeout(5):
+                while not self.executor.last_parts:
+                    await asyncio.sleep(.01)
+            self.assertFalse(task.done())
+            self.assertEqual(self.executor.last_parts[0]["state"]["status"], "running")
+            self.assertNotIn(self.key, json.dumps(self.executor.last_parts))
+            release.touch()
+            _, parts = await task
+            self.assertEqual(parts[0]["state"]["status"], "completed")
+            self.assertEqual(parts[0]["state"]["output"], "[redacted]")
+        finally:
+            release.touch()
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+
 if __name__ == "__main__":
     unittest.main()

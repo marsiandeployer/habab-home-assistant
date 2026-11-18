@@ -22,6 +22,7 @@ final class VoiceCredentials implements AutoCloseable {
     private static long storageGeneration;
     private final Context context;
     private volatile String diagnosticAccessToken;
+    private volatile long diagnosticGeneration = -1;
     private final VoiceRequestGate requests = new VoiceRequestGate();
     private final VoiceRequestGate interactions = new VoiceRequestGate();
     private final OkHttpClient http = new OkHttpClient.Builder()
@@ -128,6 +129,7 @@ final class VoiceCredentials implements AutoCloseable {
                 if (generation != storageGeneration) throw new IOException("voice_authorization_expired");
                 String accessToken = data.getString("access_token");
                 diagnosticAccessToken = accessToken;
+                diagnosticGeneration = generation;
                 return accessToken;
             }
         }
@@ -192,10 +194,68 @@ final class VoiceCredentials implements AutoCloseable {
         finally { if (socket != null) socket.cancel(); }
     }
 
+    interface ActivityListener {
+        void changed(JSONObject event);
+        void unavailable();
+    }
+
+    /** Read the owner's existing conversation events; never creates a voice/chat session. */
+    void subscribeActivity(ActivityListener listener) throws Exception {
+        final String bearer = token(null);
+        final long generation;
+        synchronized (STORAGE_LOCK) {
+            generation = diagnosticGeneration;
+            if (generation != storageGeneration) throw new IOException("voice_authorization_expired");
+        }
+        java.util.concurrent.atomic.AtomicBoolean ended = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicReference<VoiceRequestGate.Ticket> registration = new java.util.concurrent.atomic.AtomicReference<>();
+        Runnable failed = () -> {
+            VoiceRequestGate.Ticket ticket = registration.get();
+            if (ticket != null) ticket.close();
+            if (ended.compareAndSet(false, true)) listener.unavailable();
+        };
+        WebSocket socket = http.newWebSocket(new Request.Builder()
+                .url("ws://127.0.0.1:8123/api/websocket").build(), new WebSocketListener() {
+            @Override public void onMessage(WebSocket ws, String text) {
+                synchronized (STORAGE_LOCK) {
+                    if (generation != storageGeneration) { ws.cancel(); failed.run(); return; }
+                }
+                if (ended.get()) return;
+                if (text.length() > 512000) { ws.cancel(); failed.run(); return; }
+                try {
+                    JSONObject message = new JSONObject(text);
+                    String type = message.optString("type");
+                    if ("auth_required".equals(type))
+                        ws.send(new JSONObject().put("type", "auth").put("access_token", bearer).toString());
+                    else if ("auth_ok".equals(type))
+                        ws.send(new JSONObject().put("id", 1).put("type", "habab_home/realtime/subscribe")
+                                .put("monitor", true).toString());
+                    else if ("auth_invalid".equals(type) || "result".equals(type) && !message.optBoolean("success")) {
+                        ws.cancel(); failed.run();
+                    } else if ("event".equals(type) && message.optInt("id", -1) == 1) {
+                        JSONObject event = message.optJSONObject("event");
+                        if (event != null) listener.changed(event);
+                    }
+                } catch (org.json.JSONException ignored) { ws.cancel(); failed.run(); }
+            }
+            @Override public void onFailure(WebSocket ws, Throwable error, Response response) { failed.run(); }
+            @Override public void onClosed(WebSocket ws, int code, String reason) { failed.run(); }
+        });
+        VoiceRequestGate.Ticket ticket = requests.register(socket::cancel);
+        registration.set(ticket);
+        if (ticket == null) failed.run();
+        else if (ended.get()) ticket.close();
+    }
+
     void cancelInteractions() { interactions.close(); }
+
+    boolean activityAuthorizationCurrent() {
+        synchronized (STORAGE_LOCK) { return diagnosticGeneration == storageGeneration; }
+    }
 
     @Override public void close() {
         diagnosticAccessToken = null;
+        diagnosticGeneration = -1;
         interactions.close();
         requests.close(); http.dispatcher().cancelAll(); http.connectionPool().evictAll();
     }

@@ -198,4 +198,16 @@
     <string name="voice_connection_check_ok">Голосовая сессия успешно создана и закрыта. Микрофон и воспроизведение не запускались.</string>
     <string name="voice_error_busy">Помощник занят предыдущей командой. Дождитесь завершения или отмените задачу в чате.</string>
     <string name="voice_error_runtime">Внутренний сервис помощника Habab недоступен. Откройте приложение и раздел диагностики.</string>
+    <string name="voice_activity_screen_title">Голосовой помощник</string>
+    <string name="voice_activity_title">Разговор и выполнение</string>
+    <string name="voice_activity_waiting">Скажите «эй дом». Здесь появятся разговор, команды и результаты.</string>
+    <string name="voice_activity_unavailable">Журнал пока недоступен. Переподключаюсь…</string>
+    <string name="voice_activity_technical">Технические данные ▾</string>
+    <string name="voice_activity_you">Вы</string>
+    <string name="voice_activity_assistant">Помощник</string>
+    <string name="voice_activity_running">Выполняется</string>
+    <string name="voice_activity_completed">Готово</string>
+    <string name="voice_activity_failed">Ошибка</string>
+    <string name="voice_activity_pending">Ожидание</string>
+    <string name="voice_activity_truncated">Показан фрагмент вывода.</string>
 </resources>

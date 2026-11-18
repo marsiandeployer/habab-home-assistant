@@ -519,6 +519,9 @@ class CodexExecutor:
                         outcome = parse_outcome(json.loads(item.get("text", "")))
                     except (ValueError, OutcomeError):
                         pass  # Commentary is permitted; only schema output is final.
+                # Publish actual command/search state while the CLI is still running.
+                # Reasoning events and raw stderr never enter this projection.
+                self.last_parts = list(parts.values())
 
         async def read_stderr():
             nonlocal total
@@ -571,12 +574,13 @@ class CodexExecutor:
             self.process = None
             if thread_id:
                 try:
-                    resolved = find_codex_session_file(self.root / "state", thread_id)
+                    resolved = await executor_job(
+                        find_codex_session_file, self.root / "state", thread_id)
                     if resolved:
                         path, truncated = resolved
                         self.last_session_path = str(path)
                         self.last_session_truncated = truncated
-                    retain_codex_sessions(self.root / "state")
+                    await executor_job(retain_codex_sessions, self.root / "state")
                 except OSError:
                     pass
             self.last_parts = list(parts.values())

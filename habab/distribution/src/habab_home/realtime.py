@@ -722,7 +722,7 @@ async def run_voice_task(hass, assistant, owner, session_id, text, *, prepare_se
             runtime = getattr(assistant, "runtime", None)
             if runtime is None or getattr(runtime, "active", None) != (owner, session_id):
                 continue
-            if not publish(working=True):
+            if not publish(working=True, activity=execution_activity(runtime, owner, session_id)):
                 return
             observed = True
             try:
@@ -735,7 +735,8 @@ async def run_voice_task(hass, assistant, owner, session_id, text, *, prepare_se
                             return
                         visible = assistant._project_pending_voice(
                             owner, session_id, assistant.runtime.visible(messages), context["epoch"])
-                    publish(working=True, messages=visible)
+                    publish(working=True, messages=visible,
+                            activity=execution_activity(runtime, owner, session_id))
             except Exception:
                 # Progress is best effort; the actual execution reports its own error.
                 pass
@@ -943,15 +944,80 @@ def async_register_views(hass):
     websocket_api.async_register_command(hass, subscribe_history)
 
 
-@websocket_api.websocket_command({probatio.Required("type"): "habab_home/realtime/subscribe"})
+def execution_activity(runtime, owner, session_id):
+    """Project only the current owner's active executor, using chat redaction."""
+    if runtime is None or getattr(runtime, "active", None) != (owner, session_id):
+        return None
+    executor = getattr(runtime, "_active_executor", None)
+    if executor not in {"codex", "opencode"}:
+        return None
+    result = {"executor": executor, "tools": []}
+    codex = getattr(runtime, "codex", None)
+    if executor == "codex" and getattr(codex, "process", None) is not None:
+        from .tool_history import tool_calls_by_message
+        metadata = getattr(codex, "last_executor_metadata", None)
+        if isinstance(metadata, dict) and isinstance(metadata.get("model"), str):
+            result["model"] = runtime.clean(metadata["model"][:128])
+        parts = getattr(codex, "last_parts", [])
+        result["tools"] = tool_calls_by_message(runtime, [
+            {"info": {"role": "assistant"}, "parts": parts}]).get(0, [])
+    return result
+
+
+def monitor_history_snapshot(runtime, result):
+    """Keep the native screen bounded; preserve factual status and redaction."""
+    from .tool_history import _safe_text
+    def text(value, limit):
+        return _safe_text(runtime, value)[0][:limit]
+    def tools(calls):
+        return [{"id": text(c.get("id", ""), 128),
+                 "name": text(c.get("name", ""), 128),
+                 "status": c.get("status", "unknown"),
+                 "input": text(c.get("input", ""), 1000),
+                 "output": text(c.get("output", ""), 2000),
+                 "error": text(c.get("error", ""), 500),
+                 "truncated": bool(c.get("truncated")) or any(
+                     len(str(c.get(k, ""))) > n for k, n in
+                     (("input", 1000), ("output", 2000), ("error", 500)))}
+                for c in (calls if isinstance(calls, list) else [])[-4:]
+                if isinstance(c, dict)]
+    payload = {k: result[k] for k in ("session_id", "working") if k in result}
+    if isinstance(result.get("messages"), list):
+        payload["messages"] = [{"role": m["role"], "text": text(m.get("text", ""), 2000),
+                                "tool_calls": tools(m.get("tool_calls"))}
+                               for m in result["messages"][-6:]
+                               if isinstance(m, dict) and m.get("role") in {"user", "assistant"}]
+    activity = result.get("activity")
+    if isinstance(activity, dict):
+        payload["activity"] = {"executor": text(activity.get("executor", ""), 20),
+                               "model": text(activity.get("model", ""), 128),
+                               "tools": tools(activity.get("tools"))}
+    return payload
+
+
+@websocket_api.websocket_command({probatio.Required("type"): "habab_home/realtime/subscribe",
+                                 probatio.Optional("monitor", default=False): bool})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def subscribe_history(hass, connection, msg):
     @callback
     def changed(result):
         if connection.user.is_active and connection.user.is_admin:
+            if msg.get("monitor"):
+                runtime = hass.data[DOMAIN]["setup_agent"]
+                result = monitor_history_snapshot(runtime, result)
             connection.send_event(msg["id"], result)
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(
         hass, "habab_voice_history_" + connection.user.id, changed)
     connection.send_result(msg["id"])
+    if msg.get("monitor"):
+        assistant = hass.data[DOMAIN]["assistant"]
+        owner = connection.user.id
+        context = assistant._web_context(owner)
+        session_id = context["session_id"]
+        runtime = hass.data[DOMAIN]["setup_agent"]
+        changed({"session_id": session_id,
+                 "working": getattr(runtime, "active", None) == (owner, session_id),
+                 "activity": execution_activity(runtime, owner, session_id),
+                 "messages": assistant.web_history_cache.get((owner, session_id), [])})

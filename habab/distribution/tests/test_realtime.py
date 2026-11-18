@@ -1407,3 +1407,78 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             realtime.async_register_views(hass)
         paths = {call.args[0].url for call in http.register_view.call_args_list}
         self.assertIn('/api/habab_home/realtime/stop', paths)
+
+
+class NativeActivityTests(unittest.TestCase):
+    def runtime(self):
+        from homeassistant.components.habab_home.setup_agent import SetupAgent
+        runtime = object.__new__(SetupAgent)
+        runtime.active = ("owner", "session")
+        runtime._active_executor = "codex"
+        runtime.password = "runtime-secret"
+        runtime.control_token = "control-secret"
+        runtime._runtime_secrets = set()
+        runtime.hass = SimpleNamespace(config_entries=SimpleNamespace(async_entries=lambda _domain: [
+            SimpleNamespace(data={"api_key": "provider-secret"})]))
+        runtime.codex = SimpleNamespace(process=SimpleNamespace(returncode=None),
+            last_executor_metadata={"model": "gpt-fixture"}, last_parts=[{
+                "id": "command_1", "type": "tool", "tool": "bash", "callID": "command_1",
+                "state": {"status": "running", "input": {"command": "read status", "api_key": "provider-secret"},
+                          "output": "runtime-secret control-secret provider-secret"}}])
+        return runtime
+
+    def test_live_activity_is_owner_scoped_and_uses_existing_redaction(self):
+        runtime = self.runtime()
+        self.assertIsNone(realtime.execution_activity(runtime, "other", "session"))
+        self.assertIsNone(realtime.execution_activity(runtime, "owner", "old-session"))
+        event = realtime.execution_activity(runtime, "owner", "session")
+        self.assertEqual(event["executor"], "codex")
+        self.assertEqual(event["tools"][0]["status"], "running")
+        encoded = json.dumps(event)
+        for key in ("provider-secret", "control-secret", "runtime-secret"):
+            self.assertNotIn(key, encoded)
+        runtime.codex.process = None
+        self.assertEqual(realtime.execution_activity(runtime, "owner", "session")["tools"], [])
+
+    def test_monitor_output_is_bounded_redacted_and_excludes_reasoning(self):
+        runtime = self.runtime()
+        event = realtime.monitor_history_snapshot(runtime, {
+            "session_id": "session", "working": True,
+            "messages": [{"role": "user", "text": "provider-secret " + "ы" * 5000}] * 12,
+            "activity": {"executor": "codex", "model": "gpt-fixture", "tools": [
+                {"id": "call", "name": "bash", "status": "running", "input": "x" * 4000,
+                 "output": "control-secret " + "я" * 12000}] * 24},
+            "reasoning": "not public", "stderr": "not public"})
+        self.assertEqual(len(event["messages"]), 6)
+        self.assertEqual(len(event["activity"]["tools"]), 4)
+        self.assertTrue(event["activity"]["tools"][0]["truncated"])
+        self.assertLess(len(json.dumps(event).encode()), 200000)
+        self.assertNotIn("provider-secret", json.dumps(event))
+        self.assertNotIn("control-secret", json.dumps(event))
+        self.assertNotIn("reasoning", event)
+        self.assertNotIn("stderr", event)
+
+
+class NativeActivitySubscriptionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_initial_snapshot_uses_only_authenticated_owner_cache_without_starting_runtime(self):
+        import inspect
+        runtime = NativeActivityTests.runtime(self)
+        runtime.ensure = AsyncMock(side_effect=AssertionError("monitor must not start runtime"))
+        assistant = SimpleNamespace(_web_context=lambda owner: {"session_id": "session", "epoch": 1},
+            web_history_cache={("owner", "session"): [{"role": "user", "text": "my request"}],
+                               ("other", "session"): [{"role": "user", "text": "foreign request"}]})
+        hass = SimpleNamespace(data={"habab_home": {"assistant": assistant, "setup_agent": runtime}})
+        connection = SimpleNamespace(user=SimpleNamespace(id="owner", is_active=True, is_admin=True),
+                                     subscriptions={}, send_result=Mock(), send_event=Mock())
+        with patch.object(realtime, "async_dispatcher_connect", return_value=Mock()) as connect:
+            await inspect.unwrap(realtime.subscribe_history)(hass, connection,
+                {"id": 7, "type": "habab_home/realtime/subscribe", "monitor": True})
+        payload = connection.send_event.call_args.args[1]
+        self.assertIn("my request", json.dumps(payload))
+        self.assertNotIn("foreign request", json.dumps(payload))
+        runtime.ensure.assert_not_called()
+        changed = connect.call_args.args[2]
+        connection.user.is_active = False
+        count = connection.send_event.call_count
+        changed({"session_id": "session", "messages": []})
+        self.assertEqual(connection.send_event.call_count, count)

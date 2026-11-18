@@ -25,7 +25,8 @@ final class WakeScoreChart extends View {
     private double threshold = Double.NaN;
 
     WakeScoreChart(Context context) {
-        super(context); setBackgroundColor(Color.BLACK);
+        super(context); setBackgroundColor(0xff0b1018);
+        paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
         setContentDescription(context.getString(R.string.voice_monitor_chart_description));
     }
     void update(JSONObject row, boolean freshScore) {
@@ -60,8 +61,8 @@ final class WakeScoreChart extends View {
         paint.setTextSize(11 * density); paint.setStrokeWidth(density);
         for (float value : new float[]{0, .5f, 1}) {
             float y = bottom - value * (bottom - top);
-            paint.setColor(0xff333333); canvas.drawLine(left, y, right, y, paint);
-            paint.setColor(0xffbbbbbb); canvas.drawText(String.valueOf(value), 0, y + 4 * density, paint);
+            paint.setColor(0xff253043); canvas.drawLine(left, y, right, y, paint);
+            paint.setColor(0xff8292a8); canvas.drawText(String.valueOf(value), 0, y + 4 * density, paint);
         }
         if (Double.isFinite(threshold) && threshold >= 0 && threshold <= 1) {
             float y = bottom - (float) threshold * (bottom - top);
@@ -77,7 +78,7 @@ final class WakeScoreChart extends View {
             float y = bottom - (float) p.score * (bottom - top);
             if (connected) path.lineTo(x, y); else { path.moveTo(x, y); connected = true; }
         }
-        paint.setColor(0xff80caff); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2 * density);
+        paint.setColor(0xff80caff); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2.5f * density);
         canvas.drawPath(path, paint); paint.setStyle(Paint.Style.FILL);
         for (Point p : wakes) {
             float x = left + (right - left) * (1 - (now - p.at) / (float) WINDOW_MS);
@@ -85,7 +86,7 @@ final class WakeScoreChart extends View {
             if (Double.isFinite(p.score) && p.score >= 0 && p.score <= 1)
                 canvas.drawCircle(x, bottom - (float) p.score * (bottom - top), 4 * density, paint);
         }
-        paint.setColor(0xffbbbbbb);
+        paint.setColor(0xff8292a8);
         canvas.drawText(getContext().getString(R.string.voice_monitor_chart_past), left, getHeight() - 5 * density, paint);
         String current = getContext().getString(R.string.voice_monitor_chart_now);
         canvas.drawText(current, right - paint.measureText(current), getHeight() - 5 * density, paint);

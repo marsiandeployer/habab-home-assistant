@@ -2,8 +2,10 @@ package ru.habab.home;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -15,18 +17,25 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
 
-/** Numeric display of the existing voice capture. No microphone or voice session is started. */
+/** Existing capture graph plus owner-authenticated conversation activity. Never starts recording. */
 final class VoiceMonitorDialog implements AutoCloseable {
     private final Activity activity;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
+    private final ExecutorService activityReader = Executors.newSingleThreadExecutor();
     private final AtomicBoolean pending = new AtomicBoolean();
-    private final TextView status, levels, frequencies, wake, score, decision;
+    private final TextView status, levels, frequencies, score, log, journalState;
     private final WakeScoreChart chart;
+    private final ScrollView logScroll;
     private final File directory;
+    private final VoiceCredentials credentials;
     private AlertDialog dialog;
     private volatile boolean closed;
-    private long heartbeat;
+    private long heartbeat, wakeCount = -1;
+    private boolean awakened;
+    private JSONObject latestActivity;
+    private String lastLog = "";
+    private final Runnable connect = this::connectActivity;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (closed) return;
@@ -48,12 +57,9 @@ final class VoiceMonitorDialog implements AutoCloseable {
                             if (candidate.optInt("schema") == 1 && age >= -2000 && age < 2000) row = candidate;
                         }
                     }
-                } catch (Exception ignored) { /* Missing data is shown explicitly, never as zero. */ }
+                } catch (Exception ignored) { /* Missing samples are shown explicitly. */ }
                 JSONObject snapshot = row;
-                handler.post(() -> {
-                    pending.set(false);
-                    if (!closed) render(snapshot);
-                });
+                handler.post(() -> { pending.set(false); if (!closed) render(snapshot); });
             });
             handler.postDelayed(this, 250);
         }
@@ -62,52 +68,101 @@ final class VoiceMonitorDialog implements AutoCloseable {
     VoiceMonitorDialog(Activity activity) {
         this.activity = activity;
         directory = activity.getExternalFilesDir(null);
+        credentials = new VoiceCredentials(activity);
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setBackgroundColor(android.graphics.Color.BLACK);
-        int padding = (int) (20 * activity.getResources().getDisplayMetrics().density);
-        content.setPadding(padding, padding / 2, padding, padding / 2);
-        status = label(content, 16);
-        decision = label(content, 18);
-        score = label(content, 18);
+        content.setBackgroundColor(0xff0b1018);
+        int padding = dp(16);
+        content.setPadding(padding, dp(4), padding, dp(4));
+        status = label(content, 14, false);
         chart = new WakeScoreChart(activity);
-        content.addView(chart, new LinearLayout.LayoutParams(-1, (int) (165 * activity.getResources().getDisplayMetrics().density)));
-        TextView legend = label(content, 12); legend.setText(R.string.voice_monitor_chart_legend);
-        wake = label(content, 14);
-        TextView levelTitle = label(content, 16); levelTitle.setText(R.string.voice_monitor_level_title);
-        levels = label(content, 17);
-        frequencies = label(content, 13);
-        TextView explanation = label(content, 12);
-        explanation.setText(R.string.voice_monitor_explanation);
-        ScrollView scroll = new ScrollView(activity); scroll.addView(content);
+        content.addView(chart, new LinearLayout.LayoutParams(-1, dp(142)));
+        TextView heading = label(content, 15, false);
+        heading.setText(R.string.voice_activity_title);
+        heading.setTextColor(0xff80caff);
+        journalState = label(content, 11, false); journalState.setVisibility(View.GONE);
+        logScroll = new ScrollView(activity);
+        LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL);
+        log = label(body, 12, true); log.setText(R.string.voice_activity_waiting);
+        log.setLineSpacing(dp(3), 1f);
+        TextView technical = label(body, 12, false); technical.setText(R.string.voice_activity_technical);
+        technical.setTextColor(0xff90a0b5);
+        LinearLayout details = new LinearLayout(activity); details.setOrientation(LinearLayout.VERTICAL);
+        score = label(details, 12, true);
+        levels = label(details, 12, true);
+        frequencies = label(details, 11, true);
+        TextView explanation = label(details, 11, false); explanation.setText(R.string.voice_monitor_explanation);
+        body.addView(details); details.setVisibility(View.GONE);
+        technical.setOnClickListener(v -> details.setVisibility(details.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        logScroll.addView(body);
+        content.addView(logScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         TextView title = new TextView(activity);
-        title.setText(R.string.voice_monitor_title); title.setTextSize(22);
-        title.setTextColor(android.graphics.Color.WHITE);
-        title.setPadding(padding, padding, padding, padding / 2);
-        title.setBackgroundColor(android.graphics.Color.BLACK);
+        title.setText(R.string.voice_activity_screen_title); title.setTextSize(18);
+        title.setTextColor(Color.WHITE); title.setPadding(padding, padding, padding, dp(4));
+        title.setBackgroundColor(0xff0b1018);
         dialog = new AlertDialog.Builder(activity).setCustomTitle(title)
-                .setView(scroll).setPositiveButton(android.R.string.ok, null).create();
+                .setView(content).setPositiveButton(android.R.string.ok, null).create();
         dialog.setOnDismissListener(ignored -> close());
         render(null);
     }
-
-    private TextView label(LinearLayout content, int size) {
+    private int dp(int value) { return (int) (value * activity.getResources().getDisplayMetrics().density); }
+    private TextView label(LinearLayout content, int size, boolean monospace) {
         TextView view = new TextView(activity); view.setTextSize(size); view.setTextIsSelectable(true);
-        view.setTextColor(android.graphics.Color.WHITE);
-        view.setTypeface(android.graphics.Typeface.MONOSPACE);
-        view.setPadding(0, 12, 0, 12); content.addView(view); return view;
+        view.setTextColor(0xffd4deea);
+        if (monospace) view.setTypeface(android.graphics.Typeface.MONOSPACE);
+        view.setPadding(0, dp(5), 0, dp(5)); content.addView(view); return view;
     }
     void show() {
         dialog.show();
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK));
-            dialog.getWindow().setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff0b1018));
+            dialog.getWindow().setLayout(-1, -1);
         }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(android.graphics.Color.WHITE);
-        handler.post(tick);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xff80caff);
+        handler.post(tick); handler.post(connect);
     }
-
+    private void connectActivity() {
+        if (closed) return;
+        activityReader.execute(() -> {
+            try {
+                credentials.subscribeActivity(new VoiceCredentials.ActivityListener() {
+                    @Override public void changed(JSONObject event) {
+                        handler.post(() -> {
+                            if (closed) return;
+                            if (!credentials.activityAuthorizationCurrent()) {
+                                latestActivity = null; lastLog = ""; awakened = false;
+                                log.setText(R.string.voice_activity_unavailable); return;
+                            }
+                            journalState.setVisibility(View.GONE);
+                            latestActivity = VoiceActivityText.merge(latestActivity, event);
+                            if (event.optBoolean("working")) awakened = true;
+                            renderActivity();
+                        });
+                    }
+                    @Override public void unavailable() { handler.post(() -> activityUnavailable()); }
+                });
+            } catch (Exception ignored) { handler.post(() -> activityUnavailable()); }
+        });
+    }
+    private void activityUnavailable() {
+        if (closed) return;
+        if (!credentials.activityAuthorizationCurrent()) {
+            latestActivity = null; lastLog = ""; awakened = false;
+        }
+        if (lastLog.isEmpty()) log.setText(R.string.voice_activity_unavailable);
+        journalState.setText(R.string.voice_activity_unavailable);
+        journalState.setVisibility(View.VISIBLE);
+        journalState.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(connect); handler.postDelayed(connect, 5000);
+    }
+    private void renderActivity() {
+        if (!awakened || latestActivity == null) return;
+        String text = VoiceActivityText.format(latestActivity, activity::getString);
+        if (text.isEmpty() || text.equals(lastLog)) return;
+        boolean follow = logScroll.getChildAt(0).getHeight() - logScroll.getScrollY() - logScroll.getHeight() < dp(40);
+        log.setText(text); lastLog = text;
+        if (follow) logScroll.post(() -> { if (!closed) logScroll.fullScroll(View.FOCUS_DOWN); });
+    }
     private void render(JSONObject row) {
         try {
             if (row == null || !VoiceService.active) throw new IllegalStateException("no_fresh_capture");
@@ -117,44 +172,28 @@ final class VoiceMonitorDialog implements AutoCloseable {
             for (double n : new double[]{rms, peak, rmsDb, peakDb, low, mid, high})
                 if (!Double.isFinite(n)) throw new IllegalStateException("invalid_level");
             status.setText(row.optInt("silenced", -1) == 1 ? activity.getString(R.string.voice_monitor_silenced)
-                    : activity.getString(R.string.voice_monitor_status, VoiceService.label(activity, row.optString("phase"))));
+                    : VoiceService.label(activity, row.optString("phase")));
             levels.setText(activity.getString(R.string.voice_monitor_levels, rms, peak, rmsDb, peakDb));
             frequencies.setText(activity.getString(R.string.voice_monitor_frequencies, low, mid, high));
-            wake.setText(activity.getString(R.string.voice_monitor_wake, row.getLong("wake_count")));
             long scoreAge = System.currentTimeMillis() - row.optLong("score_at_ms", 0);
             boolean freshScore = row.has("model_score") && scoreAge >= -2000 && scoreAge < 2000;
-            if (freshScore)
-                score.setText(activity.getString(R.string.voice_monitor_score,
-                        row.getDouble("model_score"), row.getDouble("threshold"), row.getString("wake_engine")));
+            if (freshScore) score.setText(activity.getString(R.string.voice_monitor_score,
+                    row.getDouble("model_score"), row.getDouble("threshold"), row.getString("wake_engine")));
             else score.setText(R.string.voice_monitor_score_waiting);
             chart.update(row, freshScore);
-            long wakeAge = System.currentTimeMillis() - row.optLong("wake_at_ms");
-            if (wakeAge >= 0 && wakeAge < 5000) {
-                decision.setText(R.string.voice_monitor_decision_accepted);
-                decision.setTextColor(0xff73efb1);
-            } else if (freshScore) {
-                decision.setText(row.getDouble("model_score") >= row.getDouble("threshold")
-                        ? R.string.voice_monitor_decision_above : R.string.voice_monitor_decision_below);
-                decision.setTextColor(android.graphics.Color.WHITE);
-            } else {
-                decision.setText(R.string.voice_monitor_decision_waiting);
-                decision.setTextColor(0xffffb54d);
-            }
-            if (row.has("wake_score") && row.optLong("wake_at_ms") > 0)
-                wake.setText(activity.getString(R.string.voice_monitor_last_accept,
-                        row.getLong("wake_count"), row.getDouble("wake_score")));
+            long nextWake = row.optLong("wake_count");
+            if (nextWake > 0 && nextWake != wakeCount) { awakened = true; renderActivity(); }
+            wakeCount = nextWake;
         } catch (Exception unavailable) {
             status.setText(R.string.voice_monitor_waiting);
-            levels.setText("RMS: —\nPeak: —"); frequencies.setText(""); wake.setText("");
-            score.setText(R.string.voice_monitor_score_waiting);
-            decision.setText(R.string.voice_monitor_decision_waiting); chart.unavailable();
+            levels.setText("RMS: —\nPeak: —"); frequencies.setText("");
+            score.setText(R.string.voice_monitor_score_waiting); chart.unavailable();
         }
     }
-
     @Override public void close() {
         if (closed) return;
-        closed = true; handler.removeCallbacks(tick); reader.shutdownNow();
+        closed = true; handler.removeCallbacks(tick); handler.removeCallbacks(connect);
+        credentials.close(); reader.shutdownNow(); activityReader.shutdownNow();
         if (dialog != null && dialog.isShowing()) dialog.dismiss();
-        // The 15-second heartbeat lease expires; other viewers are not interrupted.
     }
 }
