@@ -179,6 +179,7 @@ final class VoiceMonitorDialog implements AutoCloseable {
                                 log.setText(R.string.voice_activity_unavailable); return;
                             }
                             journalState.setVisibility(View.GONE);
+                            if (!awakened) log.setText(R.string.voice_activity_waiting);
                             latestActivity = VoiceActivityText.merge(latestActivity, event);
                             if (event.optBoolean("working")) awakened = true;
                             renderActivity();
