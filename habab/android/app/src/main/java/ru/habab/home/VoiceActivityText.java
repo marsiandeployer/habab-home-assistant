@@ -18,9 +18,10 @@ final class VoiceActivityText {
             while (keys.hasNext()) { String key = keys.next(); result.put(key, event.get(key)); }
             if (event.optBoolean("working") && (previous == null || !previous.optBoolean("working")))
                 result.remove("last_activity");
+            JSONObject observed = result.optJSONObject("activity");
+            if (observed != null && observed.optJSONArray("tools") != null
+                    && observed.optJSONArray("tools").length() > 0) result.put("last_activity", observed);
             if (event.has("working") && !event.optBoolean("working")) {
-                JSONObject observed = result.optJSONObject("activity");
-                if (observed != null) result.put("last_activity", observed);
                 result.remove("activity");
             }
         } catch (org.json.JSONException ignored) { return event; }

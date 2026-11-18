@@ -22,7 +22,9 @@ public class VoiceActivityTextTest {
     }
     @Test public void finishPreservesConversationAndStopsShowingRunningExecutor() throws Exception {
         JSONObject prior = new JSONObject("{\"session_id\":\"s\",\"working\":true,\"messages\":[{\"role\":\"user\",\"text\":\"check door\"}],\"activity\":{\"executor\":\"codex\"}}");
-        JSONObject done = VoiceActivityText.merge(prior, new JSONObject("{\"session_id\":\"s\",\"working\":false}"));
+        JSONObject observed = VoiceActivityText.merge(null, prior);
+        JSONObject persisting = VoiceActivityText.merge(observed, new JSONObject("{\"session_id\":\"s\",\"working\":true,\"activity\":{\"executor\":\"codex\",\"tools\":[]}}"));
+        JSONObject done = VoiceActivityText.merge(persisting, new JSONObject("{\"session_id\":\"s\",\"working\":false}"));
         String result = VoiceActivityText.format(done, copy);
         assertTrue(result.contains("check door")); assertFalse(result.contains("RUNNING"));
         assertFalse(VoiceActivityText.format(VoiceActivityText.merge(prior,
@@ -36,7 +38,9 @@ public class VoiceActivityTextTest {
     }
     @Test public void endingTaskRetainsObservedCommandWithoutClaimingItCompleted() throws Exception {
         JSONObject prior = new JSONObject("{\"session_id\":\"s\",\"working\":true,\"activity\":{\"executor\":\"codex\",\"tools\":[{\"name\":\"bash\",\"status\":\"running\",\"input\":\"check door\"}]}}");
-        JSONObject done = VoiceActivityText.merge(prior, new JSONObject("{\"session_id\":\"s\",\"working\":false}"));
+        JSONObject observed = VoiceActivityText.merge(null, prior);
+        JSONObject persisting = VoiceActivityText.merge(observed, new JSONObject("{\"session_id\":\"s\",\"working\":true,\"activity\":{\"executor\":\"codex\",\"tools\":[]}}"));
+        JSONObject done = VoiceActivityText.merge(persisting, new JSONObject("{\"session_id\":\"s\",\"working\":false}"));
         String text = VoiceActivityText.format(done, copy);
         assertTrue(text.contains("check door")); assertFalse(text.contains("DONE"));
         assertFalse(text.contains("RUNNING"));
