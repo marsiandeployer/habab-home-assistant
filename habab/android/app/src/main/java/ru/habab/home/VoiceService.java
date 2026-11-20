@@ -319,6 +319,26 @@ public final class VoiceService extends Service {
         } catch (java.util.concurrent.RejectedExecutionException full) { diagnosticDropped.incrementAndGet(); }
     }
 
+    private void recordWakeDecision(long attempt, long capturedAt, long wallclock,
+            long elapsedAt, WakeEngineInfo engine, double score) {
+        File external = getExternalFilesDir(null);
+        if (external == null) return;
+        java.util.List<java.util.Map<String, Object>> trace =
+                lifecycleTrace.wakeDecision(serviceGeneration, attempt);
+        try {
+            wakeClipWriter.execute(() -> {
+                try {
+                    VoiceTimingJournal.appendWakeDecision(new File(external, "wake-clips"),
+                            attempt, capturedAt, wallclock, elapsedAt, engine, score, trace);
+                } catch (java.io.IOException | IllegalArgumentException error) {
+                    diagnosticDropped.incrementAndGet();
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException full) {
+            diagnosticDropped.incrementAndGet();
+        }
+    }
+
     private static void persistLifecycleTrace(Context context) {
         try {
             VoiceStatusFile.write(new File(context.getFilesDir(), "voice-lifecycle.json").toPath(),
@@ -709,6 +729,11 @@ public final class VoiceService extends Service {
                             } else java.util.Arrays.fill(clip, (short) 0);
                         }
                         if (wakeAccepted) {
+                            long wakeAttempt = detector.lastMatchAttempt();
+                            long clipCapturedAt = recordWake ? candidateCapturedAt : -1;
+                            double wakeScore = detector.lastAcceptedScore();
+                            recordWakeDecision(wakeAttempt, clipCapturedAt, candidateCapturedAt, now,
+                                    captureEngineInfo, wakeScore);
                             short[] verifiedAudio = detector.consumeVerifiedAudio();
                             long capturedAt = candidateCapturedAt;
                             if (recordWake && !diagnosticCaptured) {
@@ -717,10 +742,9 @@ public final class VoiceService extends Service {
                                     short[] clip = verifiedAudio == null ? wakeClip.snapshot()
                                             : java.util.Arrays.copyOfRange(verifiedAudio,
                                                     Math.max(0, verifiedAudio.length - 8 * 16000), verifiedAudio.length);
-                                    long capturedAttempt = detector.lastMatchAttempt();
                                     try {
                                         wakeClipWriter.execute(() -> {
-                                            try { WakeClipBuffer.save(new File(external, "wake-clips"), clip, capturedAt, capturedAttempt, captureEngineInfo); }
+                                            try { WakeClipBuffer.save(new File(external, "wake-clips"), clip, capturedAt, wakeAttempt, captureEngineInfo); }
                                             catch (java.io.IOException error) { android.util.Log.w("HababWakeClip", "Failed to save wake clip", error); }
                                             finally { java.util.Arrays.fill(clip, (short) 0); }
                                         });
@@ -734,8 +758,8 @@ public final class VoiceService extends Service {
                             wakeClip.clear();
                             WakeMatchGate.MatchSource source = detector.lastMatchSource();
                             lastWakeSource = source == null ? "acoustic_model" : source.statusValue();
-                            wakeCount++; monitor.wake(detector.lastAcceptedScore()); started = now; lastActivity = now;
-                            beginSession(now, detector.lastMatchAttempt(), recordWake ? capturedAt : -1);
+                            wakeCount++; monitor.wake(wakeScore); started = now; lastActivity = now;
+                            beginSession(now, wakeAttempt, clipCapturedAt);
                         }
                     } else if (client == null) {
                         if (wakeClipActive) wakeClip.clear();

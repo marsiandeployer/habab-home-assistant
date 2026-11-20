@@ -70,4 +70,51 @@ public class VoiceTimingJournalTest {
             Files.delete(dir);
         }
     }
+
+    @Test public void preservesAcceptedFrameAndBoundedLeadUpWithoutAClip() throws Exception {
+        Path dir = Files.createTempDirectory("voice-journal-decision");
+        try {
+            WakeEngineInfo info = engine("onnx", "v1", 'a', "private phrase");
+            VoiceLifecycleTrace trace = new VoiceLifecycleTrace();
+            for (int i = 0; i < 12; i++) {
+                trace.recordWake(VoiceLifecycleTrace.Event.WAKE_MODEL_SCORE, VoiceLifecycleTrace.Reason.PARTIAL,
+                        7, 42, 2, 7, 7, 16000, 0, 2, 1000 + i, 2000 + i, 12, 0, -1, -1,
+                        600 + i, i, info);
+            }
+            trace.recordWake(VoiceLifecycleTrace.Event.WAKE_ACCEPTED, VoiceLifecycleTrace.Reason.ENDPOINT,
+                    7, 42, 2, 7, 7, 16000, 0, 2, 1200, 2200, 24, 0, -1, -1, 724, 200, info);
+            trace.recordWake(VoiceLifecycleTrace.Event.WAKE_MODEL_SCORE, VoiceLifecycleTrace.Reason.PARTIAL,
+                    7, 42, 2, 7, 7, 16000, 0, 2, 1300, 2300, 72, 1, -1, -1, 666, 300, info);
+            trace.recordWake(VoiceLifecycleTrace.Event.WAKE_ACCEPTED, VoiceLifecycleTrace.Reason.ENDPOINT,
+                    8, 42, 0, 1, 7, 16000, 0, 2, 1400, 2400, 99, 1, -1, -1, 958, 400, info);
+            var decision = trace.wakeDecision(7, 42);
+            for (int i = 0; i < 64; i++) trace.record(VoiceLifecycleTrace.Event.DRAINED,
+                    VoiceLifecycleTrace.Reason.SERVICE, 8, 0, 1500 + i);
+            assertTrue(trace.wakeDecision(7, 42).isEmpty());
+            VoiceTimingJournal.appendWakeDecision(dir.toFile(), 42, -1, 1210, 2210, info, 0.72416, decision);
+            VoiceTimingJournal.appendWakeDecision(dir.toFile(), 43, -1, 1600, 2600, info, Double.NaN, java.util.List.of());
+            var lines = Files.readAllLines(dir.resolve("voice-timing.jsonl"));
+            JSONObject row = new JSONObject(lines.get(0));
+            assertEquals("WAKE_DECISION", row.getString("event"));
+            assertEquals(42, row.getLong("attempt"));
+            assertEquals(-1, row.getLong("captured_at_ms"));
+            assertEquals(0.72416, row.getDouble("wake_score"), 0.000001);
+            assertEquals(0.37, row.getJSONObject("wake_engine").getDouble("threshold"), 0.000001);
+            var events = row.getJSONArray("wake_trace");
+            assertEquals(8, events.length());
+            assertEquals(605, events.getJSONObject(0).getInt("confidencePermille"));
+            JSONObject accepted = events.getJSONObject(7);
+            assertEquals("WAKE_ACCEPTED", accepted.getString("event"));
+            assertEquals(24, accepted.getInt("rmsPcm16"));
+            assertEquals(0, accepted.getInt("vadSpeech"));
+            assertEquals(7, accepted.getInt("inputDeviceType"));
+            assertFalse(lines.get(0).contains("private phrase"));
+            assertFalse(accepted.has("audio"));
+            assertFalse(accepted.has("text"));
+            assertTrue(new JSONObject(lines.get(1)).isNull("wake_score"));
+        } finally {
+            try (Stream<Path> files = Files.list(dir)) { files.forEach(p -> p.toFile().delete()); }
+            Files.delete(dir);
+        }
+    }
 }

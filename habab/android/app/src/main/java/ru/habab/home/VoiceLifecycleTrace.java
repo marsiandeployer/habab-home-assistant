@@ -20,6 +20,7 @@ final class VoiceLifecycleTrace {
         ENDPOINT, VAD_END, EXACT_FINAL, LOW_CONFIDENCE, VERIFIER_REJECTED, VERIFIER_ERROR,
         TIME_LIMIT, SESSION_RESET, ERROR_RESET, CUE }
     private static final int LIMIT = 64;
+    private static final int WAKE_DECISION_LIMIT = 8;
     private final ArrayDeque<Map<String, Object>> events = new ArrayDeque<>();
     private Map<String, Object> activeWakeEngine;
 
@@ -110,5 +111,27 @@ final class VoiceLifecycleTrace {
 
     synchronized List<Map<String, Object>> snapshot() {
         return Collections.unmodifiableList(new ArrayList<>(events));
+    }
+
+    /** Captures the accepted decision and its immediate lead-up before the live ring rolls over. */
+    synchronized List<Map<String, Object>> wakeDecision(long generation, long attempt) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (java.util.Iterator<Map<String, Object>> it = events.descendingIterator();
+                it.hasNext() && result.size() < WAKE_DECISION_LIMIT;) {
+            Map<String, Object> item = it.next();
+            if (!Long.valueOf(generation).equals(item.get("generation"))
+                    || !Long.valueOf(attempt).equals(item.get("attempt"))) continue;
+            Event event = Event.valueOf((String) item.get("event"));
+            if (result.isEmpty()) {
+                if (event == Event.WAKE_ACCEPTED) result.add(item);
+                continue;
+            }
+            if (event == Event.WAKE_ACCEPTED || event == Event.RECOGNIZER_RESET) break;
+            if (event == Event.WAKE_MODEL_SCORE || event == Event.WAKE_FINAL
+                    || event == Event.WAKE_PARTIAL_STATE || event == Event.WAKE_VAD_START
+                    || event == Event.WAKE_VAD_END) result.add(item);
+        }
+        Collections.reverse(result);
+        return result;
     }
 }
