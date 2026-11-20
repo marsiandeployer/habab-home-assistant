@@ -28,6 +28,7 @@ final class RealtimeVoice implements AutoCloseable {
     private final PcmResampler resampler = new PcmResampler();
     private final PcmRateConverter bluetoothOutputResampler = new PcmRateConverter(24000, 16000);
     private final Object outputLock = new Object();
+    private final VoicePlaybackInputGate playbackInput = new VoicePlaybackInputGate();
     private final java.util.Map<String, String> pendingAudioItems = new java.util.LinkedHashMap<>();
     private final java.util.Set<String> interruptedResponses = new java.util.HashSet<>();
     private final Object connectionLock = new Object();
@@ -61,7 +62,8 @@ final class RealtimeVoice implements AutoCloseable {
     private long secondaryPlaybackStart;
     private long writtenFrames;
     private long secondaryWrittenFrames;
-    private long lastPlaybackCaptureMuteAt = -1;
+    // Accessed within history.dispatch, alongside provider VAD events.
+    private boolean localBargeInAwaitingProvider, providerSpeechInterruptHandled, ignoredProviderSpeech;
     private volatile boolean drainAnnounced;
     private final boolean legacyScoSampleRate;
     private final boolean duplicateOutput;
@@ -295,26 +297,26 @@ final class RealtimeVoice implements AutoCloseable {
         WebSocket current = socket;
         if (!ready() || ending || toolEndDraining || current == null) return 0;
         if (current.queueSize() > 512 * 1024) { fail("realtime_upload_backpressure"); return 0; }
-        byte[] audio = gemini == null ? resampler.convert(samples, count) : GeminiVoiceProtocol.pcm16(samples, count);
-        // Keep the provider's input clock running, but never transcribe our speaker output.
-        if (playbackCaptureMuted()) java.util.Arrays.fill(audio, (byte) 0);
+        VoicePlaybackInputGate.Input input;
+        synchronized (outputLock) {
+            input = playbackInput.capture(samples, count, !pendingAudioItems.isEmpty(),
+                    android.os.SystemClock.elapsedRealtime());
+        }
+        if (input == null) return 0;
+        if (input.interrupt) history.dispatch(() -> {
+            if (closed || finishing()) return;
+            localBargeInAwaitingProvider = true;
+            timing("local_barge_in_rms_pcm16", input.rms);
+            timing("local_barge_in_buffer_ms", input.count * 1000L / VoicePlaybackInputGate.SAMPLE_RATE);
+            interruptOutput(false);
+            listener.phase("speech");
+        });
+        byte[] audio = gemini == null ? resampler.convert(input.samples, input.count)
+                : GeminiVoiceProtocol.pcm16(input.samples, input.count);
         boolean accepted = send(new JSONObject().put("type", "input_audio_buffer.append")
                 .put("audio", Base64.encodeToString(audio, Base64.NO_WRAP)));
         if (accepted && !uploaded) { uploaded = true; timing("wake_to_upload_ms", android.os.SystemClock.elapsedRealtime() - activatedAt); }
         return accepted ? audio.length : 0;
-    }
-
-    private boolean playbackCaptureMuted() {
-        synchronized (outputLock) {
-            long now = android.os.SystemClock.elapsedRealtime();
-            boolean primary = track != null && writtenFrames > Math.max(0,
-                    Integer.toUnsignedLong(track.getPlaybackHeadPosition()) - playbackStart);
-            boolean secondary = secondaryTrack != null && secondaryWrittenFrames > Math.max(0,
-                    Integer.toUnsignedLong(secondaryTrack.getPlaybackHeadPosition()) - secondaryPlaybackStart);
-            if (primary || secondary) lastPlaybackCaptureMuteAt = now;
-            return primary || secondary || lastPlaybackCaptureMuteAt >= 0
-                    && now - lastPlaybackCaptureMuteAt < 350;
-        }
     }
 
     private boolean send(JSONObject event) {
@@ -379,6 +381,7 @@ final class RealtimeVoice implements AutoCloseable {
             toolSession.cancelTool(callId); return;
         }
         if (type.equals("habab.output_interrupted")) {
+            if (localBargeInAwaitingProvider || providerSpeechInterruptHandled) return;
             interruptOutput(); listener.phase(audioLimitReached(android.os.SystemClock.elapsedRealtime()) ? "thinking" : "listening"); return;
         }
         if (type.equals("session.created")) {
@@ -408,8 +411,23 @@ final class RealtimeVoice implements AutoCloseable {
             transcripts.assistantTranscript(event.getString("response_id"), event.getString("transcript")); flushTranscripts();
         }
         else if (type.equals("input_audio_buffer.speech_started")) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            boolean local = localBargeInAwaitingProvider;
+            long sincePlayback;
+            synchronized (outputLock) {
+                ignoredProviderSpeech = !local && playbackInput.protects(!pendingAudioItems.isEmpty(), now);
+                sincePlayback = playbackInput.sincePlaybackEnded(now);
+            }
+            timing("provider_vad_after_playback_ms", sincePlayback);
+            if (ignoredProviderSpeech) {
+                timing("provider_vad_during_playback_ignored", 1);
+                return;
+            }
+            localBargeInAwaitingProvider = false;
+            providerSpeechInterruptHandled = true;
             transcripts.userStarted(event.getString("item_id"));
-            interruptOutput(); listener.phase(audioLimitReached(android.os.SystemClock.elapsedRealtime()) ? "thinking" : "speech");
+            if (!local) interruptOutput();
+            listener.phase(audioLimitReached(now) ? "thinking" : "speech");
             // Refresh the clock without claiming that the original device snapshot changed.
             String clock = "Текущее местное время: " + java.time.ZonedDateTime.now(homeZone).toString()
                     + ". Время сводки состояний дома остаётся прежним.";
@@ -434,6 +452,11 @@ final class RealtimeVoice implements AutoCloseable {
                 });
             }
         } else if (type.equals("input_audio_buffer.speech_stopped")) {
+            if (ignoredProviderSpeech) {
+                ignoredProviderSpeech = false;
+                return;
+            }
+            providerSpeechInterruptHandled = false;
             speechStoppedAt = android.os.SystemClock.elapsedRealtime(); firstOutput = false; listener.phase("thinking");
         }
         else if (type.equals("response.output_audio.delta")) queueAudio(event);
@@ -521,7 +544,9 @@ final class RealtimeVoice implements AutoCloseable {
                         if (played >= writtenFrames && secondaryPlayed >= secondaryWrittenFrames) {
                             pendingAudioItems.remove(item); transcripts.played(responseId, item);
                             toolEndDrain.audioFinished(item);
-                            completedIn = android.os.SystemClock.elapsedRealtime() - outputStartedAt;
+                            long playedAt = android.os.SystemClock.elapsedRealtime();
+                            if (pendingAudioItems.isEmpty()) playbackInput.playbackEnded(playedAt);
+                            completedIn = playedAt - outputStartedAt;
                         }
                     }
                     if (completedIn >= 0) {
@@ -656,6 +681,10 @@ final class RealtimeVoice implements AutoCloseable {
     }
 
     private void interruptOutput() throws Exception {
+        interruptOutput(true);
+    }
+
+    private void interruptOutput(boolean protectEchoTail) throws Exception {
         long started = android.os.SystemClock.elapsedRealtime();
         synchronized (connectionLock) { interruptionEpoch.incrementAndGet(); }
         toolSession.interrupt(interruptionEpoch.get());
@@ -678,9 +707,11 @@ final class RealtimeVoice implements AutoCloseable {
                 truncations.add(new JSONObject().put("type", "conversation.item.truncate").put("item_id", item.getKey())
                         .put("content_index", 0).put("audio_end_ms", frames * 1000 / outputSampleRate));
             }
+            boolean hadAudio = !pendingAudioItems.isEmpty();
             pendingAudioItems.clear(); outputItem = null; writtenFrames = 0; secondaryWrittenFrames = 0;
             track.pause(); track.flush(); track.play();
             if (secondaryTrack != null) { secondaryTrack.pause(); secondaryTrack.flush(); secondaryTrack.play(); }
+            if (hadAudio && protectEchoTail) playbackInput.playbackEnded(android.os.SystemClock.elapsedRealtime());
         }
         timing("barge_in_stop_ms", android.os.SystemClock.elapsedRealtime() - started);
         for (JSONObject item : truncations) send(item);
