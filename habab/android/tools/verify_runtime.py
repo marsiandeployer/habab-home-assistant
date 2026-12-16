@@ -107,14 +107,14 @@ def verify(manifest, public_key=None, expected_source_revision=None, require_ser
     serialx_metadata_path = None
     if serialx_unix is not None:
         if (not isinstance(serialx_unix, dict)
-                or serialx_unix.get('packageVersion') != '1.11.0'
+                or serialx_unix.get('packageVersion') != '1.15.1'
                 or not isinstance(serialx_unix.get('pythonSitePackages'), str)
                 or not isinstance(serialx_unix.get('files'), dict)):
             raise ValueError('Malformed serialx Unix transport attestation')
         site = serialx_unix['pythonSitePackages'].rstrip('/')
         if not re.fullmatch(r'usr/local/lib/python[0-9.]+/site-packages', site):
             raise ValueError('Unexpected serialx site-packages path')
-        serialx_metadata_path = site + '/serialx-1.11.0.dist-info/METADATA'
+        serialx_metadata_path = site + '/serialx-1.15.1.dist-info/METADATA'
     if expected_source_revision is not None:
         validate_source_revision(release, expected=expected_source_revision)
     signature_path = Path(str(manifest) + '.sig')

@@ -39,12 +39,12 @@ class SerialxUnixReleaseVerificationTests(unittest.TestCase):
         site = 'usr/local/lib/python3.14/site-packages'
         init_path = f'{site}/serialx/platforms/__init__.py'
         unix_path = f'{site}/serialx/platforms/serial_unix.py'
-        metadata_path = f'{site}/serialx-1.11.0.dist-info/METADATA'
+        metadata_path = f'{site}/serialx-1.15.1.dist-info/METADATA'
         init_bytes = b'from . import serial_unix\n'
         unix_bytes = b'def transport_marker():\n    return "unix"\n'
-        metadata_bytes = b'Metadata-Version: 2.1\nName: serialx\nVersion: 1.11.0\n'
+        metadata_bytes = b'Metadata-Version: 2.1\nName: serialx\nVersion: 1.15.1\n'
         attestation = {
-            'packageVersion': '1.11.0',
+            'packageVersion': '1.15.1',
             'pythonSitePackages': site,
             'files': {
                 init_path: hashlib.sha256(init_bytes).hexdigest(),

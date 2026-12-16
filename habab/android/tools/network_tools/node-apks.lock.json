@@ -3,7 +3,7 @@
   "architecture": "aarch64",
   "baselineSourceManifestSha256": "f33fdf0eb939847281b34e36f1805e22edced1ab6d00da6f20e5f7dfb785c809",
   "baselineSourceRelease": "2f94e2e4d62bf401",
-  "nodeVersion": "24.22.1-r1",
+  "nodeVersion": "24.24.0-r0",
   "packages": {
     "ada-libs-4.0.0-r0.apk": {
       "bytes": 220734,
@@ -17,17 +17,17 @@
       "sha256": "f802b9d5a329c216f02e73607cb8f662c434767e41686367ac0afcf6d0d45d64",
       "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/brotli-libs-1.2.1-r0.apk"
     },
-    "busybox-1.37.0-r31.apk": {
-      "bytes": 521974,
-      "indexChecksum": "Q1cc/8KYHy1Us5N8Jb4vUWmz+wRTI=",
-      "sha256": "18e3490a6f024004b2b13dd4b54bd50ccd82894938023b2d4eab389a4edcba70",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-1.37.0-r31.apk"
+    "busybox-1.37.0-r32.apk": {
+      "bytes": 521968,
+      "indexChecksum": "Q1gtKCnavr/1TOnGO2q5P96zf4Ki0=",
+      "sha256": "eaeb4010d202044699cf0d58dcf4359bc05091d30cc32f1697daa984a7ec1d00",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-1.37.0-r32.apk"
     },
-    "busybox-binsh-1.37.0-r31.apk": {
-      "bytes": 1547,
-      "indexChecksum": "Q1ax93IqPnu5fQTo75Bv1ywGZ7pdA=",
-      "sha256": "f3a1b2257cfa114ff20de05c665f380695385d589908bfc9af5768f39fef9ef5",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-binsh-1.37.0-r31.apk"
+    "busybox-binsh-1.37.0-r32.apk": {
+      "bytes": 1542,
+      "indexChecksum": "Q1NurIjvETrnIkfME6o57eMaWnFY4=",
+      "sha256": "532756e34e7416f67a49a95823a37930657edb122b59c43f4c30488558ad52c5",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-binsh-1.37.0-r32.apk"
     },
     "c-ares-1.34.9-r0.apk": {
       "bytes": 111041,
@@ -53,11 +53,11 @@
       "sha256": "2393882dcf1e3f5be98696665c3468dd0d2a85cd568d50abd232729863df9738",
       "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/icu-libs-78.1-r0.apk"
     },
-    "libcrypto3-3.5.9-r0.apk": {
-      "bytes": 2286800,
-      "indexChecksum": "Q1nd3DZ6uRv/vKf+I4jGECIMBUisw=",
-      "sha256": "2676a2b0b6e23ea2edccf3ee982b9842a665d52603d047de3d0a185dc316d983",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcrypto3-3.5.9-r0.apk"
+    "libcrypto3-3.5.10-r0.apk": {
+      "bytes": 2288433,
+      "indexChecksum": "Q1OXsiES9Qsub/V5R7TGceAEPWKfU=",
+      "sha256": "98038bb712e8e3e9c89e892760c509c4ae2f48a8052d5a5d10973b69c0379ee2",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcrypto3-3.5.10-r0.apk"
     },
     "libgcc-15.2.0-r5.apk": {
       "bytes": 66323,
@@ -65,11 +65,11 @@
       "sha256": "369aaa6e9d099a737bad6dd3e6c2fe7bb1547ca26d22b94ee0411228f709b403",
       "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libgcc-15.2.0-r5.apk"
     },
-    "libssl3-3.5.9-r0.apk": {
-      "bytes": 373023,
-      "indexChecksum": "Q1fPvgmLY6scIS37WtG8V+V3AmPLY=",
-      "sha256": "20ac252b276d73f2c69c1d25f84537c7fba81caefc026c6be1094b394af2082e",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libssl3-3.5.9-r0.apk"
+    "libssl3-3.5.10-r0.apk": {
+      "bytes": 374376,
+      "indexChecksum": "Q1hawxoa7AxQkIMLIjWFFgtDqNhNY=",
+      "sha256": "48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63311dc4",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libssl3-3.5.10-r0.apk"
     },
     "libstdc++-15.2.0-r5.apk": {
       "bytes": 908984,
@@ -89,11 +89,11 @@
       "sha256": "7ef451f4dcdc065aa872c2f3c78b9d9bb4348caa5bcc70dee0c9e1fcf8e4c1fd",
       "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/nghttp2-libs-1.70.0-r0.apk"
     },
-    "nodejs-24.22.1-r1.apk": {
-      "bytes": 17940378,
-      "indexChecksum": "Q1EZOQEY5klge08nZUz/4qCaAwKps=",
-      "sha256": "d22660024a36d9d3de74a8957daa386e75e9a39a0460fafd7597bef637fc9e15",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/nodejs-24.22.1-r1.apk"
+    "nodejs-24.24.0-r0.apk": {
+      "bytes": 17999336,
+      "indexChecksum": "Q1P3zmBN8PpoHLmLMIiVKb/y6p0PI=",
+      "sha256": "dc989867a4d24600338e787f528768e63e8ea0fce2fe22c7635c261b7f20f417",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/nodejs-24.24.0-r0.apk"
     },
     "simdjson-4.2.4-r0.apk": {
       "bytes": 52111,
@@ -107,36 +107,36 @@
       "sha256": "336f5dfe8b0f784462cbccb4b58f71c15d64388c784ebca8568c8615b6f3c6b2",
       "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/simdutf-9.0.0-r0.apk"
     },
-    "sqlite-libs-3.53.4-r0.apk": {
-      "bytes": 852532,
-      "indexChecksum": "Q1OWsp/zpMxhhT4AEyP8P+zIs8g+U=",
-      "sha256": "b39d8d73c1208838a436f2d481ba605b52a095f8d6ff781556eafc81cd1a13e9",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/sqlite-libs-3.53.4-r0.apk"
+    "sqlite-libs-3.54.1-r0.apk": {
+      "bytes": 866487,
+      "indexChecksum": "Q1Gt/qr7V+rcpc/ZJzsvBVYNgrJsA=",
+      "sha256": "eca7a0df6fcb81a895c2700bc862ee24ba96610f894eee9ba1ca2601473e07e9",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/sqlite-libs-3.54.1-r0.apk"
     },
-    "ssl_client-1.37.0-r31.apk": {
-      "bytes": 5078,
-      "indexChecksum": "Q1QQfD9w3aMC4MPtRimUGSRaiigLQ=",
-      "sha256": "fa2911d412b7922b17a07829914ee630c2cd7091ef558abd4329ffb6020f879d",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/ssl_client-1.37.0-r31.apk"
+    "ssl_client-1.37.0-r32.apk": {
+      "bytes": 5068,
+      "indexChecksum": "Q1zS/gwVs40fN5cxL+EWw8hDlgnDE=",
+      "sha256": "35ae2327d35ec12592ee3e46718dbcb42cac665ec16a1b0b430c331cd4628a97",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/ssl_client-1.37.0-r32.apk"
     },
-    "zlib-1.3.2-r1.apk": {
-      "bytes": 54334,
-      "indexChecksum": "Q1jP3JcWVZiDTJ6FovhLCh8M8Qt1I=",
-      "sha256": "1f77a542ac6634761b9fe38d8bdca19b154071dcfa25432e73f2bc8a0740a33f",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/zlib-1.3.2-r1.apk"
+    "zlib-1.4-r0.apk": {
+      "bytes": 55056,
+      "indexChecksum": "Q1cAnIFG+QhV4gjN8LYPNd8Iv+wcM=",
+      "sha256": "d3e30d012a3445222b0b4a28f1d4d97ce67387f8b48561921111696da174f0de",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/zlib-1.4-r0.apk"
     },
-    "zstd-libs-1.5.7-r2.apk": {
-      "bytes": 365383,
-      "indexChecksum": "Q1UrGFE6B78rsNBjRohoH37c42uco=",
-      "sha256": "2bb5136c89f5b0bbe1554c8915a3b520d5aa63ae2a51d4d821eb81698db5a818",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/zstd-libs-1.5.7-r2.apk"
+    "zstd-libs-1.6.0-r1.apk": {
+      "bytes": 337611,
+      "indexChecksum": "Q1Mb4zp8ZWv+WRCXnJh9eLwoRO4hQ=",
+      "sha256": "923a9b5fffbc8272ce65b67fa7f768a9e3ea55c395b36030dc11635f29645eae",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/zstd-libs-1.6.0-r1.apk"
     }
   },
   "repository": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64",
   "schema": 1,
   "trustedPublicKeySha256": "ee1c6fbd9f95d1a3396cc68c103195e6e4fdd17349476c6599e7efad5ace9069",
   "upstreamIndex": {
-    "sha256": "67c8311434a125b5d2d6e017265e088cda6a5e0eeb59e28316348ca038edf91e",
+    "sha256": "805741d8c4a72840dbcf6eff6da92bb8db5050841beb46fdfc2816d857a73ae2",
     "signingKeySha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d",
     "signingKeyUrl": "https://alpinelinux.org/keys/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
     "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/APKINDEX.tar.gz"

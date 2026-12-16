@@ -15,7 +15,7 @@ import package_runtime as runtime
 
 class NodeInputTests(unittest.TestCase):
     def setUp(self):
-        self.name = 'nodejs-24.22.1-r1.apk'
+        self.name = 'nodejs-24.24.0-r0.apk'
         self.payload = b'synthetic APK fixture'
         self.record = {'bytes': len(self.payload), 'sha256': hashlib.sha256(self.payload).hexdigest(),
                        'url': runtime.NODE_APK_REPOSITORY + '/' + self.name}
@@ -35,14 +35,14 @@ class NodeInputTests(unittest.TestCase):
                 root = Path(temporary)
                 (root / 'tools/network_tools').mkdir(parents=True)
                 lock = {'schema': 1, 'architecture': 'aarch64', 'repository': runtime.NODE_APK_REPOSITORY,
-                        'nodeVersion': '24.22.1-r1', 'alpineRelease': '3.24', 'packages': {self.name: self.record}}
+                        'nodeVersion': '24.24.0-r0', 'alpineRelease': '3.24', 'packages': {self.name: self.record}}
                 (root / 'tools/network_tools/node-apks.lock.json').write_text(json.dumps(lock))
                 guest, cache = root / 'guest', root / 'cache'
                 cache.mkdir()
                 (guest / 'etc').mkdir(parents=True)
                 (guest / 'etc/alpine-release').write_text('3.24.0\n')
                 (guest / 'lib/apk/db').mkdir(parents=True)
-                (guest / 'lib/apk/db/installed').write_text('P:nodejs\nV:24.22.1-r1\nA:aarch64\n\nP:icu-data-en\nV:78.1-r0\n')
+                (guest / 'lib/apk/db/installed').write_text('P:nodejs\nV:24.24.0-r0\nA:aarch64\n\nP:icu-data-en\nV:78.1-r0\n')
                 def download(url, path):
                     self.assertEqual(url, self.record['url'])
                     path.write_bytes(downloaded)
@@ -61,7 +61,7 @@ class NodeInputTests(unittest.TestCase):
 
     def test_preflight_uses_official_url_and_reports_package_when_unavailable(self):
         with patch.object(check_node_inputs.urllib.request, 'urlopen', side_effect=OSError('HTTP404')) as request:
-            with self.assertRaisesRegex(RuntimeError, 'nodejs-24.22.1-r1.apk'):
+            with self.assertRaisesRegex(RuntimeError, 'nodejs-24.24.0-r0.apk'):
                 check_node_inputs.check_record((self.name, self.record))
             self.assertEqual(request.call_args.args[0].full_url, self.record['url'])
             self.assertEqual(request.call_args.args[0].method, 'HEAD')
@@ -91,7 +91,7 @@ class NodeInputTests(unittest.TestCase):
                 member.size = len(content)
                 archive.addfile(member, io.BytesIO(content))
             return output.getvalue()
-        payload = gzip.compress(tar_bytes('APKINDEX', b'P:nodejs\nV:24.22.1-r1\nA:aarch64\n\n'), mtime=0)
+        payload = gzip.compress(tar_bytes('APKINDEX', b'P:nodejs\nV:24.24.0-r0\nA:aarch64\n\n'), mtime=0)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             private = root / 'fixture-key.pem'
@@ -111,7 +111,7 @@ class NodeInputTests(unittest.TestCase):
         ada_record = {**self.record, 'url': runtime.NODE_APK_REPOSITORY + '/' + ada, 'indexChecksum': 'Q1ada'}
         lock = {'architecture': 'aarch64', 'packages': {self.name: node_record, ada: ada_record}}
         entries = {
-            self.name: {'P': 'nodejs', 'V': '24.22.1-r1', 'A': 'aarch64', 'S': str(self.record['bytes']),
+            self.name: {'P': 'nodejs', 'V': '24.24.0-r0', 'A': 'aarch64', 'S': str(self.record['bytes']),
                         'C': 'Q1node', 'D': 'so:libada.so.4'},
             ada: {'P': 'ada-libs', 'V': '4.0.0-r0', 'A': 'aarch64', 'S': str(self.record['bytes']),
                   'C': 'Q1ada', 'p': 'so:libada.so.4=4.0.0'},

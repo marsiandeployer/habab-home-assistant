@@ -14,10 +14,10 @@ class SerialxUnixRuntimeOverlayTests(unittest.TestCase):
         self.site = self.rootfs / 'usr/local/lib/python3.14/site-packages'
         self.platforms = self.site / 'serialx/platforms'
         self.platforms.mkdir(parents=True)
-        self.metadata = self.site / 'serialx-1.11.0.dist-info/METADATA'
+        self.metadata = self.site / 'serialx-1.15.1.dist-info/METADATA'
         self.metadata.parent.mkdir()
         self.metadata.write_text(
-            'Metadata-Version: 2.1\nName: serialx\nVersion: 1.11.0\n'
+            'Metadata-Version: 2.1\nName: serialx\nVersion: 1.15.1\n'
         )
         (self.platforms / '__init__.py').write_text(
             'from . import (\n    serial_socket,  # noqa: F401\n)\n'
@@ -41,7 +41,7 @@ class SerialxUnixRuntimeOverlayTests(unittest.TestCase):
             first['files'][str(unix_file.relative_to(self.rootfs))],
             hashlib.sha256(unix_file.read_bytes()).hexdigest(),
         )
-        self.assertEqual(first['packageVersion'], '1.11.0')
+        self.assertEqual(first['packageVersion'], '1.15.1')
 
     def test_unsigned_candidate_does_not_write_signature_or_release_trust_assets(self):
         manifest = self.rootfs / 'release-test.json'
@@ -75,7 +75,7 @@ class SerialxUnixRuntimeOverlayTests(unittest.TestCase):
         )
 
         with self.assertRaisesRegex(
-            ValueError, 'exactly one pinned serialx 1.11.0'
+            ValueError, 'exactly one pinned serialx 1.15.1'
         ):
             install_serialx_unix(self.rootfs)
 

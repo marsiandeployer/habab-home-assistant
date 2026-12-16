@@ -121,7 +121,7 @@ def install_serialx_unix(rootfs):
     site_packages = sorted(rootfs.glob('usr/local/lib/python*/site-packages'))
     matches = []
     for site in site_packages:
-        metadata = site / 'serialx-1.11.0.dist-info/METADATA'
+        metadata = site / 'serialx-1.15.1.dist-info/METADATA'
         if not metadata.is_file():
             continue
         fields = {}
@@ -130,10 +130,10 @@ def install_serialx_unix(rootfs):
                 key, value = line.split(':', 1)
                 if key in {'Name', 'Version'}:
                     fields[key] = value.strip()
-        if fields == {'Name': 'serialx', 'Version': '1.11.0'}:
+        if fields == {'Name': 'serialx', 'Version': '1.15.1'}:
             matches.append((site, metadata))
     if len(matches) != 1:
-        raise ValueError('Android runtime must contain exactly one pinned serialx 1.11.0 package')
+        raise ValueError('Android runtime must contain exactly one pinned serialx 1.15.1 package')
 
     site, metadata = matches[0]
     platform_dir = site / 'serialx/platforms'
@@ -153,7 +153,7 @@ def install_serialx_unix(rootfs):
     unix_file = platform_dir / 'serial_unix.py'
     shutil.copyfile(source_file, unix_file)
     return {
-        'packageVersion': '1.11.0',
+        'packageVersion': '1.15.1',
         'pythonSitePackages': str(site.relative_to(rootfs)),
         'files': {
             str(init_file.relative_to(rootfs)): sha256(init_file),
@@ -222,7 +222,7 @@ def install_node(rootfs, cache, helper_image, network_tools=False):
     lock = json.loads(lock_path.read_text())
     if (lock.get('schema') != 1 or lock.get('architecture') != 'aarch64'
             or lock.get('repository') != NODE_APK_REPOSITORY
-            or lock.get('nodeVersion') != '24.22.1-r1'):
+            or lock.get('nodeVersion') != '24.24.0-r0'):
         raise ValueError('Unsupported pinned Node APK lock')
     if helper_image != NODE_APK_HELPER:
         raise ValueError('Unexpected Node APK resolver image pin')
@@ -261,6 +261,7 @@ def install_node(rootfs, cache, helper_image, network_tools=False):
                 if not (network_tools and name.startswith('icu-data-en-'))]
     container_name = 'habab-node-apks-' + uuid.uuid4().hex
     command = ['docker', 'run', '--rm', '--name', container_name, '--network', 'none',
+               '--memory', '512m', '--cpus', '1', '--pids-limit', '64',
                '--platform', 'linux/amd64', '--entrypoint', '/bin/sh',
                '-v', str(rootfs) + ':/target', '-v', str(packages) + ':/node-apks:ro',
                helper_image, '-ec', 'exec "$@"', 'apk']

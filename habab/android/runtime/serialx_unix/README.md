@@ -1,6 +1,6 @@
 # `serialx` Unix socket overlay
 
-This is a narrow patch payload for the Android runtime's pinned `serialx 1.11.0`.
+This is a narrow patch payload for the Android runtime's pinned `serialx 1.15.1`.
 It adds `unix://` support for filesystem AF_UNIX stream sockets. The runtime
 builder copies `serial_unix.py` to the installed
 `serialx/platforms/serial_unix.py` and adds its import beside `serial_socket`

@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import tarfile
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
@@ -102,8 +103,13 @@ def check_native_and_voice_inputs():
         if filename.startswith('/') or '..' in Path(filename).parts or '?' in filename or '#' in filename:
             raise ValueError('Unsafe official Termux package path: ' + name)
         url = 'https://packages.termux.dev/apt/termux-main/' + filename
-        check_url('Termux ' + name, url)
-        print('Available official Termux input: ' + filename)
+        try:
+            check_url('Termux ' + name, url)
+        except RuntimeError as error:
+            if not isinstance(error.__cause__, urllib.error.HTTPError) or error.__cause__.code != 404:
+                raise
+            check_url('Termux ' + name, 'https://mirror.mwt.me/termux/main/' + filename)
+        print('Available Termux input: ' + filename)
     voice = json.loads((ROOT / 'voice-model.json').read_text())
     expected = 'https://alphacephei.com/vosk/models/' + voice['name'] + '.zip'
     if voice['url'] != expected:

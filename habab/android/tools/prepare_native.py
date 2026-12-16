@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,8 +23,15 @@ def package_file(name, record, cache, offline=False):
         if offline:
             raise FileNotFoundError(f'Missing offline native package cache entry: {package}')
         package.parent.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(
-            'https://packages.termux.dev/apt/termux-main/' + record['Filename'], package)
+        try:
+            urllib.request.urlretrieve(
+                'https://packages.termux.dev/apt/termux-main/' + record['Filename'], package)
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+            # The mirror retains older .deb files. Enforce the same SHA-256 below.
+            urllib.request.urlretrieve(
+                'https://mirror.mwt.me/termux/main/' + record['Filename'], package)
     if hashlib.sha256(package.read_bytes()).hexdigest() != record['SHA256']:
         raise ValueError(f'Package checksum mismatch: {name}')
     return package
