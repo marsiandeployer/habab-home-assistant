@@ -157,7 +157,7 @@ jobs:
               raise SystemExit("Candidate does not declare exactly amd64 and arm64")
           frontend_version = release.get("frontend_version", "")
           frontend_sha = release.get("frontend_sha256", "")
-          if (not re.fullmatch(r"20260930\.4\+habab\.[0-9]+", frontend_version)
+          if (not re.fullmatch(r"20261125\.5\+habab\.[0-9]+", frontend_version)
                   or not re.fullmatch(r"[a-f0-9]{64}", frontend_sha)):
               raise SystemExit("Candidate frontend version or digest is invalid")
           prefix = "ghcr.io/marsiandeployer/habab-home-assistant:"

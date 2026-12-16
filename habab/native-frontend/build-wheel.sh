@@ -4,11 +4,11 @@ set -Eeuo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 worktree="${HABAB_NATIVE_FRONTEND_WORKTREE:-/root/.local/share/habab-native-frontend9-build}"
 translations="${HABAB_NATIVE_FRONTEND_TRANSLATIONS:-/root/.local/share/habab-native-frontend-translations-official/translations}"
-source_commit="26690e06b0bf64a1487929245c32842ef92c62b5"
-patch_file="${HABAB_NATIVE_FRONTEND_PATCH_FILE:-$repo_root/habab/native-frontend/bridge.patch}"
-patch_sha="${HABAB_NATIVE_FRONTEND_PATCH_SHA:-d483686b341c34705a62ca98f7358023599bdb92c80b039b005d4eeef472e092}"
-catalog_sha="154cc8ea8822c85d63b46e34ccc667cbac01df2cbf8cacb0a300bfe1fecda3ce"
-wheel_version="${HABAB_NATIVE_FRONTEND_WHEEL_VERSION:-20260930.4+habab.9}"
+source_commit="da96e343e71a4b6eebcff664a3e6b1eedcc91d48"
+patch_file="${HABAB_NATIVE_FRONTEND_PATCH_FILE:-}"
+patch_sha="${HABAB_NATIVE_FRONTEND_PATCH_SHA:-8da2f4b572d049bb72f6348cd38211c44357c703c87020316558029b27583c7f}"
+catalog_sha="75e6bacb43a979abe76ae17a0f4ece5b7768330d0f9a65aff038e82c83965827"
+wheel_version="${HABAB_NATIVE_FRONTEND_WHEEL_VERSION:-20261125.5+habab.20}"
 artifact_root="${HABAB_NATIVE_FRONTEND_ARTIFACT_ROOT:-$repo_root/habab/public/downloads/native-frontend}"
 font_report="${HABAB_NATIVE_FONT_REPORT:-$repo_root/habab/qa/native-font-assets/font-assets-report.json}"
 retention_tool="${RELEASE_RETENTION_TOOL:-/root/tools/release-retention/retention.py}"
@@ -28,6 +28,10 @@ cleanup() {
   rm -rf "$staging"
 }
 trap cleanup EXIT
+if [[ -z "$patch_file" ]]; then
+  patch_file="$staging/frontend.patch"
+  cat "$repo_root/habab/native-frontend/"{bridge,native-test-fixes,native-branding,dev-inspector,habab-yandex-map}.patch > "$patch_file"
+fi
 
 [[ "$(git -C "$worktree" rev-parse HEAD)" == "$source_commit" ]] || {
   echo "Worktree must be at pinned frontend commit $source_commit" >&2
@@ -37,25 +41,10 @@ trap cleanup EXIT
   echo "Bridge patch digest mismatch" >&2
   exit 1
 }
-[[ "$wheel_version" =~ ^20260930\.4\+habab\.[0-9]+$ ]] || {
+[[ "$wheel_version" =~ ^20261125\.5\+habab\.[0-9]+$ ]] || {
   echo "Wheel version must match the pinned Core version and Habab release suffix" >&2
   exit 1
 }
-legacy_bridge_sha="d483686b341c34705a62ca98f7358023599bdb92c80b039b005d4eeef472e092"
-legacy_wheel_version="20260930.4+habab.9"
-if [[ "$patch_sha" == "$legacy_bridge_sha" ]]; then
-  [[ "$wheel_version" == "$legacy_wheel_version" ]] || {
-    echo "The bridge-only patch is reserved for the legacy .9 wheel profile" >&2
-    exit 1
-  }
-  [[ "${HABAB_NATIVE_FRONTEND_ALLOW_LEGACY_9:-}" == "1" ]] || {
-    echo "Refusing the legacy, unbranded .9 build; set HABAB_NATIVE_FRONTEND_ALLOW_LEGACY_9=1 to opt in" >&2
-    exit 1
-  }
-elif [[ "$wheel_version" == "$legacy_wheel_version" ]]; then
-  echo "The legacy .9 wheel version requires its pinned bridge-only patch profile" >&2
-  exit 1
-fi
 [[ "$artifact_root" == /* && "$retention_tool" == /* && "$retention_state" == /* ]] || {
   echo "Artifact root and retention paths must be absolute" >&2
   exit 1
@@ -142,7 +131,7 @@ export NODE_ENV=production
 export SKIP_FETCH_NIGHTLY_TRANSLATIONS=1
 cd "$worktree"
 corepack enable pnpm
-[[ "$(pnpm --version)" == "11.28.0" ]] || {
+[[ "$(pnpm --version)" == "12.23.0" ]] || {
   echo "Unexpected pnpm version" >&2
   exit 1
 }
@@ -326,7 +315,7 @@ import sys
 
 path = Path("pyproject.toml")
 text = path.read_text()
-old = 'version      = "20260930.4"'
+old = 'version      = "20261125.5"'
 new = f'version      = "{sys.argv[1]}"'
 if text.count(old) != 1:
     raise SystemExit("Could not locate the pinned package version exactly once")

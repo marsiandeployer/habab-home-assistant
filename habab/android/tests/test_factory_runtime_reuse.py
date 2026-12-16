@@ -22,7 +22,11 @@ class FactoryReuseTests(unittest.TestCase):
     def compatible(self):
         lock = json.loads((runtime.ROOT / 'tools/network_tools/node-apks.lock.json').read_text())
         return {
-            'architecture': 'aarch64', 'coreVersion': '2026.10.2', 'baseImage': runtime.IMAGE,
+            'architecture': 'aarch64', 'coreVersion': '2026.12.2', 'baseImage': runtime.IMAGE,
+            'codexVersion': json.loads((runtime.DIST / 'codex-release.json').read_text())['arm64']['version'],
+            'codexReleaseSha256': runtime.sha256(runtime.DIST / 'codex-release.json'),
+            'codexFiles': {'opt/habab-codex/' + name: '2' * 64
+                           for name in ('codex', 'codex-code-mode-host', 'codex-exec-server')},
             'opencodeVersion': json.loads((runtime.DIST / 'opencode-release.json').read_text())['arm64']['version'],
             'nodePackages': {name: record['sha256'] for name, record in lock['packages'].items()
                              if not name.startswith('icu-data-en-')},
@@ -36,7 +40,7 @@ class FactoryReuseTests(unittest.TestCase):
         release = self.compatible()
         runtime.validate_factory_dependencies(release, True)
         for field, value in (('architecture', 'amd64'), ('baseImage', 'other'),
-                             ('coreVersion', '2026.11.0'), ('opencodeVersion', 'other'),
+                             ('coreVersion', '2026.10.2'), ('codexVersion', 'other'), ('opencodeVersion', 'other'),
                              ('nodePackages', {})):
             with self.subTest(field=field):
                 with self.assertRaises(ValueError):
@@ -86,6 +90,7 @@ class FactoryReuseTests(unittest.TestCase):
             (distribution / 'src/habab_home/__init__.py').write_text('new_backend = True\n')
             for name in ('habab-ha.py', 'install-xiaomi-home.py', 'xiaomi-home-release.json'):
                 (distribution / name).write_text('{}')
+            shutil.copyfile(runtime.DIST / 'codex-release.json', distribution / 'codex-release.json')
             vendor = distribution / 'telegram-agent/vendor/noxon-telegram'
             vendor.mkdir(parents=True)
             (vendor / 'package.json').write_text('{"name":"noxon-telegram","type":"module"}')
@@ -94,11 +99,11 @@ class FactoryReuseTests(unittest.TestCase):
             shutil.copyfile(candidate_helper, helper)
             candidate = work / 'candidate'
             candidate.mkdir()
-            wheel_name = 'home_assistant_frontend-20260930.4+habab.14-py3-none-any.whl'
+            wheel_name = 'home_assistant_frontend-20261125.5+habab.14-py3-none-any.whl'
             (candidate / wheel_name).write_bytes(b'wheel')
             (candidate / 'manifest.json').write_text(json.dumps({
                 'source_revision': 'a' * 40, 'source_clean_before_build': True, 'builder_checks': 'passed',
-                'wheel_version': '20260930.4+habab.14', 'artifact': wheel_name,
+                'wheel_version': '20261125.5+habab.14', 'artifact': wheel_name,
                 'artifact_bytes': 5, 'artifact_sha256': hashlib.sha256(b'wheel').hexdigest(),
             }))
             with tarfile.open(work / 'factory.tgz', 'w:gz') as archive:

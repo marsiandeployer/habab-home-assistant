@@ -370,14 +370,14 @@ HcmV?d00001
 
 diff --git a/public/static/habab/habab.svg b/public/static/habab/habab.svg
 new file mode 100644
-index 0000000000..01a0872b80
+index 0000000000000000000000000000000000000000..01a0872b8087537b03ae3a47130da4a4403e24a8
 --- /dev/null
 +++ b/public/static/habab/habab.svg
 @@ -0,0 +1 @@
 +<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Habab</title><rect width="64" height="64" rx="14" fill="#155e4b"/><path d="M18 16h8v12h12V16h8v32h-8V36H26v12h-8Z" fill="#f7f8f4"/></svg>
 \ No newline at end of file
 diff --git a/src/components/ha-sidebar.ts b/src/components/ha-sidebar.ts
-index 8787f80b57..97fda45cc1 100644
+index 595d7fd7342a990f52e64b47cd58135bdaf5ab63..3e4ca18bc4592d98a0512948437872b36448c5c6 100644
 --- a/src/components/ha-sidebar.ts
 +++ b/src/components/ha-sidebar.ts
 @@ -720,6 +720,8 @@ class HaSidebar extends SubscribeMixin(ScrollableFadeMixin(LitElement)) {
@@ -390,7 +390,7 @@ index 8787f80b57..97fda45cc1 100644
            transition:
              max-width var(--ha-animation-duration-normal) ease,
 diff --git a/src/html/_header.html.template b/src/html/_header.html.template
-index 772bf10050..321fe66d5f 100644
+index 772bf100503156f35eacee99139f81760b6bca36..321fe66d5f56c84f4bdc7356a69a757887f2b1ba 100644
 --- a/src/html/_header.html.template
 +++ b/src/html/_header.html.template
 @@ -1,6 +1,8 @@
@@ -404,7 +404,7 @@ index 772bf10050..321fe66d5f 100644
    <link rel="modulepreload" href="<%= entry %>" crossorigin="use-credentials" />
  <% } %>
 diff --git a/src/html/authorize.html.template b/src/html/authorize.html.template
-index 1ebf8535e9..e6a43f4c6a 100644
+index 877d737701500e20e1c30f0bb6f61e64721bc51b..ed7d12a440abc0610d53b80fe4a9b241a09563fa 100644
 --- a/src/html/authorize.html.template
 +++ b/src/html/authorize.html.template
 @@ -1,7 +1,7 @@
@@ -414,9 +414,9 @@ index 1ebf8535e9..e6a43f4c6a 100644
 -    <title>Home Assistant</title>
 +    <title>Habab Home Assistant</title>
      <%= renderTemplate("_header.html.template") %>
+     <%= renderTemplate("_meta_viewport.html.template") %>
      <%= renderTemplate("_style_base.html.template") %>
-     <style>
-@@ -49,7 +49,7 @@
+@@ -50,7 +50,7 @@
    <body>
      <div class="content">
        <div class="header">
@@ -426,7 +426,7 @@ index 1ebf8535e9..e6a43f4c6a 100644
        <ha-authorize></ha-authorize>
      </div>
 diff --git a/src/html/index.html.template b/src/html/index.html.template
-index 93433e83c5..7d25e3f0dc 100644
+index c799648d8a096dfa742e24233bd07a895e34764a..805f669f7fba1e152906b1421e27a2f7909fd0b1 100644
 --- a/src/html/index.html.template
 +++ b/src/html/index.html.template
 @@ -1,21 +1,20 @@
@@ -456,58 +456,93 @@ index 93433e83c5..7d25e3f0dc 100644
      <meta name="referrer" content="same-origin" />
      <meta name="theme-color" content="{{ theme_color }}" />
      <meta name="color-scheme" content="dark light" />
-@@ -63,7 +62,7 @@
-         animation: launch-lockup-in var(--ha-animation-duration-normal, 250ms) ease-out both;
+@@ -27,11 +26,85 @@
+         color: var(--primary-text-color, #212121);
+         height: 100vh;
        }
-       #ha-launch-screen-info-box > *,
--      #ha-launch-screen .ohf-logo {
++      #ha-launch-screen {
++        font-family: ui-sans-serif, system-ui, sans-serif;
++        position: fixed;
++        top: 0;
++        left: 0;
++        right: 0;
++        bottom: 0;
++        width: 100%;
++        height: 100%;
++        display: flex;
++        flex-direction: column;
++        justify-content: center;
++        align-items: center;
++        user-select: none;
++        -webkit-user-select: none;
++        background-color: var(--primary-background-color, #fafafa);
++        z-index: 100;
++        transition: opacity var(--ha-animation-duration-normal, 250ms) ease-out;
++      }
++      #ha-launch-screen.removing {
++        opacity: 0;
++      }
++      @keyframes launch-lockup-in {
++        from {
++          opacity: 0;
++        }
++        to {
++          opacity: 1;
++        }
++      }
++      #ha-launch-screen .ha-lockup {
++        display: flex;
++        align-items: center;
++        flex-shrink: 0;
++        animation: launch-lockup-in var(--ha-animation-duration-normal, 250ms) ease-out both;
++      }
++      #ha-launch-screen-info-box > *,
 +      #ha-launch-screen .habab-attribution {
-         animation: launch-lockup-in var(--ha-animation-duration-normal, 250ms) ease-out both;
-       }
-       #ha-launch-screen .ha-logo {
-@@ -79,26 +78,12 @@
-         flex: 1;
-         padding-top: 16px;
-       }
--      .ohf-logo {
--        margin: max(var(--safe-area-inset-bottom, 0px), 48px) 0;
--        display: flex;
--        flex-direction: column;
--        align-items: center;
--        gap: 4px;
--        opacity: .66;
--      }
--      .ohf-logo span {
++        animation: launch-lockup-in var(--ha-animation-duration-normal, 250ms) ease-out both;
++      }
++      #ha-launch-screen .ha-logo {
++        width: 96px;
++        height: 96px;
++      }
++      #ha-launch-screen .ha-launch-screen-spacer-top {
++        flex: 1;
++        margin-top: calc( 2 * max(var(--safe-area-inset-top, 0px), 48px) + 46px );
++        padding-top: 48px;
++      }
++      #ha-launch-screen .ha-launch-screen-spacer-bottom {
++        flex: 1;
++        padding-top: 16px;
++      }
 +      .habab-attribution {
 +        margin: max(var(--safe-area-inset-bottom, 0px), 16px) 0;
 +        color: inherit;
-         font-size: 12px;
--        line-height: 12px;
--        text-transform: uppercase;
--      }
--      .ohf-logo picture {
--        display: flex;
--      }
--      .ohf-logo img {
--        width: 237px;
--        aspect-ratio: 237 / 24;
--        height: auto;
++        font-size: 12px;
 +        line-height: 16px;
 +        text-align: center;
-       }
++      }
        @media (prefers-color-scheme: dark) {
          html {
-@@ -119,9 +104,6 @@
-         body #ha-launch-screen .ha-launch-screen-spacer-bottom {
-           padding-top: 16px;
+           background-color: var(--primary-background-color, #111111);
+           color: var(--primary-text-color, #e1e1e1);
          }
--        .ohf-logo {
--          margin-block: 24px;
--        }
++        /* body selector to avoid minification causing bad jinja2 */
++        body #ha-launch-screen {
++          background-color: var(--primary-background-color, #111111);
++        }
++      }
++      @media (max-height: 560px) {
++        /* body selector to avoid minification causing bad jinja2 */
++        body #ha-launch-screen .ha-launch-screen-spacer-top {
++          margin-top: 24px;
++          padding-top: 24px;
++        }
++        body #ha-launch-screen .ha-launch-screen-spacer-bottom {
++          padding-top: 16px;
++        }
        }
      </style>
-   </head>
-@@ -129,16 +111,11 @@
+     <%= renderTemplate("_style_launch_screen.html.template") %>
+@@ -40,16 +113,11 @@
      <div id="ha-launch-screen">
        <div class="ha-launch-screen-spacer-top"></div>
        <div class="ha-lockup">
@@ -528,7 +563,7 @@ index 93433e83c5..7d25e3f0dc 100644
      <home-assistant></home-assistant>
      <%= renderTemplate("_js_base.html.template") %>
 diff --git a/src/html/onboarding.html.template b/src/html/onboarding.html.template
-index cc9855b9eb..d13ae25464 100644
+index b0ba77def5a1f2daf964fe011686ce65d23adf87..15b8c25ca18e2bcbc7e394b21b248125902e3dbd 100644
 --- a/src/html/onboarding.html.template
 +++ b/src/html/onboarding.html.template
 @@ -1,7 +1,7 @@
@@ -538,9 +573,9 @@ index cc9855b9eb..d13ae25464 100644
 -    <title>Home Assistant</title>
 +    <title>Habab Home Assistant</title>
      <%= renderTemplate("_header.html.template") %>
+     <%= renderTemplate("_meta_viewport.html.template") %>
      <%= renderTemplate("_style_base.html.template") %>
-     <style>
-@@ -45,7 +45,7 @@
+@@ -48,7 +48,7 @@
    <body id="particles">
      <div class="content">
        <div class="header">
@@ -550,10 +585,10 @@ index cc9855b9eb..d13ae25464 100644
        <ha-onboarding></ha-onboarding>
      </div>
 diff --git a/src/layouts/hass-tabs-subpage.ts b/src/layouts/hass-tabs-subpage.ts
-index b3be2e6adc..0d39a6ee69 100644
+index 687619e5c7af009e0e5f15318e3e1931bef49d3a..5e1ee4e94b9d6514130dd28a27d7ded09b86f775 100644
 --- a/src/layouts/hass-tabs-subpage.ts
 +++ b/src/layouts/hass-tabs-subpage.ts
-@@ -422,10 +422,19 @@ export class HassTabsSubpage extends LitElement {
+@@ -534,10 +534,19 @@ export class HassTabsSubpage extends LitElement {
  
          #fab {
            position: fixed;
@@ -576,7 +611,7 @@ index b3be2e6adc..0d39a6ee69 100644
            z-index: 1;
            display: flex;
            flex-wrap: wrap;
-@@ -434,12 +443,17 @@ export class HassTabsSubpage extends LitElement {
+@@ -546,12 +555,17 @@ export class HassTabsSubpage extends LitElement {
            --ha-button-box-shadow: var(--ha-box-shadow-l);
          }
          :host([narrow][show-tabs]) #fab {
@@ -599,10 +634,10 @@ index b3be2e6adc..0d39a6ee69 100644
          }
  
 diff --git a/src/layouts/home-assistant-main.ts b/src/layouts/home-assistant-main.ts
-index 9904836df1..94b02ec853 100644
+index 2bc9ca0dfdbddd0febe4f9c018807eeb66211ea7..b17df74f113a6e2b983aea07a1312fc39cebf7e3 100644
 --- a/src/layouts/home-assistant-main.ts
 +++ b/src/layouts/home-assistant-main.ts
-@@ -66,6 +66,7 @@ export class HomeAssistantMain extends LitElement {
+@@ -76,6 +76,7 @@ export class HomeAssistantMain extends LitElement {
        >
          <ha-sidebar
            .hass=${this.hass}
@@ -611,15 +646,17 @@ index 9904836df1..94b02ec853 100644
            .route=${this.route}
            .alwaysExpand=${sidebarNarrow || this.hass.dockedSidebar === "docked"}
 diff --git a/src/state/panel-title-mixin.ts b/src/state/panel-title-mixin.ts
-index e1ff98d9a3..063c59ea40 100644
+index e1ff98d9a3a7dcb00f1efc5f9188ebf0f47ee3ec..9331f5be6ab57964b3347d1ee2a6d7c1e277bb2a 100644
 --- a/src/state/panel-title-mixin.ts
 +++ b/src/state/panel-title-mixin.ts
-@@ -5,7 +5,7 @@ import type { Constructor, HomeAssistant } from "../types";
+@@ -5,7 +5,9 @@ import type { Constructor, HomeAssistant } from "../types";
  import type { HassBaseEl } from "./hass-base-mixin";
  
  const setPageTitle = (title: string | undefined) => {
 -  document.title = title ? `${title} – Home Assistant` : "Home Assistant";
-+  document.title = title ? `${title} – Habab Home Assistant` : "Habab Home Assistant";
++  document.title = title
++    ? `${title} – Habab Home Assistant`
++    : "Habab Home Assistant";
  };
  
  const getRoutePath = (): string =>

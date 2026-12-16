@@ -20,9 +20,9 @@ class Response(io.BytesIO):
 
 def release_for(data):
     digest = hashlib.sha256(data).hexdigest()
-    filename = "home_assistant_frontend-20260930.4+habab.1-py3-none-any.whl"
+    filename = "home_assistant_frontend-20261125.5+habab.1-py3-none-any.whl"
     return {
-        "version": "20260930.4+habab.1", "filename": filename,
+        "version": "20261125.5+habab.1", "filename": filename,
         "bytes": len(data), "sha256": digest,
         "url": f"{installer.ARTIFACT_ORIGIN}/downloads/native-frontend/{digest}/{filename}",
     }
@@ -49,7 +49,7 @@ class NativeFrontendInstallerTests(unittest.TestCase):
         for patch in (
             {"url": "https://example.org/wheel"},
             {"filename": "../escape.whl"},
-            {"version": "20260930.4"},
+            {"version": "20261125.5"},
             {"sha256": "x" * 64},
             {"bytes": installer.MAX_WHEEL_BYTES + 1},
             {"bytes": True},

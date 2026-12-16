@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       frontend_wheel_version:
-        description: New Core-matched wheel version, for example 20260930.4+habab.20
+        description: New Core-matched wheel version, for example 20261125.5+habab.20
         required: true
         type: string
       frontend_run_id:
@@ -49,8 +49,8 @@ jobs:
           [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || {
             echo '::error::Image tag contains unsupported characters'; exit 1;
           }
-          [[ "$FRONTEND_VERSION" =~ ^20260930\.4\+habab\.[0-9]+$ ]] || {
-            echo '::error::Frontend version must use 20260930.4+habab.N'; exit 1;
+          [[ "$FRONTEND_VERSION" =~ ^20261125\.5\+habab\.[0-9]+$ ]] || {
+            echo '::error::Frontend version must use 20261125.5+habab.N'; exit 1;
           }
           git init --quiet "$RUNNER_TEMP/source-resolution"
           git -C "$RUNNER_TEMP/source-resolution" remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"

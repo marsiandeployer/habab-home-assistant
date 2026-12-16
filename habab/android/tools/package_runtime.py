@@ -25,8 +25,8 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT.parent / 'distribution'
-IMAGE = 'ghcr.io/home-assistant/home-assistant@sha256:1edf9ce6c140826cdfcd6358802cf3466e38045cd7ed62ccf42c78980ff937ae'
-NODE_APK_HELPER = 'ghcr.io/home-assistant/home-assistant:2026.10.2@sha256:33afb0659d786213264c2211f8d91c5fe87461c56eba6a3a546eb05fc71e89f4'
+IMAGE = 'ghcr.io/home-assistant/home-assistant@sha256:4003b64579a9a0a585f141ae49a4213d92fa808af47813c8ea7f40bffeba824f'
+NODE_APK_HELPER = 'ghcr.io/home-assistant/home-assistant:2026.12.2@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d'
 NODE_APK_REPOSITORY = 'https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64'
 
 
@@ -318,7 +318,7 @@ def install_frontend(rootfs, candidate_directory, source_revision):
     candidate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(candidate)
     manifest, wheel, provenance = candidate.load_candidate(candidate_directory, source_revision)
-    release = {'version': manifest['wheel_version'], 'upstream_frontend_version': '20260930.4'}
+    release = {'version': manifest['wheel_version'], 'upstream_frontend_version': '20261125.5'}
     required = json.loads((rootfs / 'usr/src/homeassistant/homeassistant/components/frontend/manifest.json').read_text())['requirements']
     if 'home-assistant-frontend==' + release['upstream_frontend_version'] not in required:
         raise ValueError('Native frontend does not match the pinned Core version')
@@ -407,7 +407,7 @@ def initial_configuration():
 
 
 def validate_factory_dependencies(release, network_tools):
-    if (release.get('architecture') != 'aarch64' or release.get('coreVersion') != '2026.10.2'
+    if (release.get('architecture') != 'aarch64' or release.get('coreVersion') != '2026.12.2'
             or release.get('baseImage') != IMAGE):
         raise ValueError('Factory runtime is incompatible with the pinned ARM64 Core base')
     opencode = json.loads((DIST / 'opencode-release.json').read_text())['arm64']
@@ -590,7 +590,7 @@ def main():
     seed = rootfs / 'usr/local/share/habab-home/configuration.yaml'
     seed.parent.mkdir(parents=True, exist_ok=True)
     seed.write_text(config)
-    release = {'schema': 1, 'archiveFormat': 3, 'architecture': 'aarch64', 'coreVersion': '2026.10.2',
+    release = {'schema': 1, 'archiveFormat': 3, 'architecture': 'aarch64', 'coreVersion': '2026.12.2',
                'hababVersion': json.loads((DIST / 'src/habab_home/manifest.json').read_text())['version'],
                'sourceRevision': args.source_revision,
                'baseImage': IMAGE, 'opencodeVersion': version, 'opencodeSha256': opencode_digest,

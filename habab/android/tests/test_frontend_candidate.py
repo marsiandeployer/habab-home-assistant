@@ -33,7 +33,7 @@ class FrontendCandidateTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.revision = 'a' * 40
-        self.version = '20260930.4+habab.14'
+        self.version = '20261125.5+habab.14'
         self.wheel = self.root / f'home_assistant_frontend-{self.version}-py3-none-any.whl'
         with zipfile.ZipFile(self.wheel, 'w') as wheel:
             wheel.writestr('hass_frontend/index.html', 'fresh branding')
@@ -89,7 +89,7 @@ class FrontendCandidateTests(unittest.TestCase):
         rootfs = self.root / 'rootfs'
         core = rootfs / 'usr/src/homeassistant/homeassistant/components/frontend/manifest.json'
         core.parent.mkdir(parents=True)
-        core.write_text(json.dumps({'requirements': ['home-assistant-frontend==20260930.4']}))
+        core.write_text(json.dumps({'requirements': ['home-assistant-frontend==20261125.5']}))
         site = rootfs / 'usr/local/lib/python3.14/site-packages'
         site.mkdir(parents=True)
         def install(command, **_):

@@ -1,51 +1,11 @@
-# Habab Home 0.3.6 (source candidate)
+# Habab Home 0.3.8
 
-Windows-пакет выпускается отдельно; этот checkout исходников 0.3.6 использует
-frontend wheel `20260930.4+habab.16`. Последние опубликованные Windows preview `.13` и Android APK
-code21/runtime `28a72a31da972bf0` опубликованы из source
-`90445c71ab5ca6a6dbc91433046de54cea955e4f`; физическая установка на Windows и
-P30 **NOT RUN**.
+Выпуск безопасности на базе Home Assistant Core 2026.12.2 и frontend 20261125.5+habab.20. Перед обновлением сохраните резервную копию. После запуска проверьте версию Core в информации о системе.
 
 Для проверки на Windows: [запуск батником](README-WINDOWS.md). Он устанавливает недостающее ПО и открывает локальный Home Assistant; API-ключи в пакет не входят.
 
 Новая инструкция по первому запуску, устройствам, LAN, Zigbee, Telegram и резервным копиям: [Начало работы на русском](../docs/GETTING_STARTED_RU.md).
 
-Архив предыдущей версии исходников и установочных файлов: [`habab-home-0.1.0.zip`](https://habab.ru/downloads/habab-home/habab-home-0.1.0.zip).
-Это небольшой пакет для локальной сборки, не готовый Docker-образ и не полный
-upstream-репозиторий Home Assistant.
-
-Habab Home — локальный Docker-дистрибутив на основе Home Assistant Core
-2026.10.2. Исходный кандидат закрепляет frontend `habab.16`: существующий
-wheel CI run `40378445187`, producer source
-`6cbf5ba258c39b963cf4cea9fcf6e47c7122b9b3`, SHA-256
-`3e9f21dfa65e746bf701d765712ca2bc35fdc01697cc6bec04f2c0a8c54c5508`,
-110,480,208 байт; patch bundle
-`66ed3fdfe8fd6fed6494837bbc6777b1c36bc33e021684be41a493d510b88a99`.
-Это перенос проверенных байтов, не повторная компиляция из нового backend SHA.
-До выпуска Windows нужно отдельно разместить wheel/producer manifest, проверить
-публичную загрузку и собрать новый installer candidate из commit с этим pin.
-Физическая установка Windows `.16` — **NOT RUN**.
-
-Последний публичный frontend `habab.13` был собран из
-upstream frontend `20260930.4` с упорядоченным
-патчем SHA-256
-`cccdebad3a85a4f8b1e0e9d1e20b4374747498890cbf3c4a2e4983ed0bd29a9a`. Его
-производитель — source commit
-`84d9ca0f6f7c54a762e26da7de969072a1e649aa`, CI run `40281615966`; wheel SHA-256
-`86947316d3745af4cc286bce055606b7aefdfd48f667514191bede4a75d5e705`, размер
-110,479,800 байт. Полная публичная HTTPS-загрузка прошла проверку SHA-256 и
-размера; owner runtime установлен на `.13` и работает. Проверены desktop title
-wrap, desktop/emulated-mobile чат, закрытие по простою, Xiaomi dismiss/reload/
-reopen и owner API (HTTP 200). Видимость заголовка в мобильном navigation drawer
-остаётся **NOT RUN**. Android APK code21/runtime `28a72a31da972bf0` и Windows
-preview с frontend `.13` прошли публичные GET/hash проверки; APK подписан тем же
-сертификатом, что code20, и имеет `debuggable=false`. Пакеты не устанавливали
-на P30 или Windows. Для Android использовали внешний Gradle version/signing
-override; приватные значения override в исходниках не хранятся. Установщик
-проверяет URL и его origin, имя и версию файла, размер и SHA-256. CI run
-`40287116354` собрал OCI для AMD64 и ARM64 из source
-`90445c71ab5ca6a6dbc91433046de54cea955e4f`; runtime и label readback не
-проводились. Версия Core остаётся 2026.10.2.
 Интеграция добавляет защищённый
 статусный API, разделы AI и Telegram, один глобальный чат и нативные Assist
 подключения. [Инструкция помощника](../docs/SETUP-ASSISTANT.md). OpenCode
@@ -269,13 +229,13 @@ docker compose --profile zigbee up -d
 Версия и неизменяемый digest базового образа указаны в `release.json`. `Dockerfile`
 добавляет интеграцию `habab_home` в Python-пакет Home Assistant Core, минимальную
 начальную конфигурацию и безопасное заполнение пустого каталога данных, а также
-метки Habab Home 0.3.6. `NOTICE` указывает на upstream-проект и разъясняет, что
+метки Habab Home 0.3.8. `NOTICE` указывает на upstream-проект и разъясняет, что
 Habab Home — независимый дистрибутив. Для Docker поставляется полный frontend, закреплённый в
 `native-frontend-release.json`. `install-native-frontend.py` сверяет закреплённые версию,
 имя, размер, HTTPS origin и SHA-256 wheel до установки. В той же сборке находятся
 API bridge v1 и native `step-flow-form` с context host на базе HA `contextMixin`;
 они сохраняют штатные callbacks полей, переводы, selectors и валидацию. Core
-при этом остаётся на 2026.10.2.
+обновлён до 2026.12.2.
 
 Код Home Assistant Core распространяется по Apache-2.0. Собственные изменения
 в этих каталогах также лицензированы по Apache-2.0; см. `LICENSE` и источник в

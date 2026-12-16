@@ -211,18 +211,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/src/common/map/base-layer.ts b/src/common/map/base-layer.ts
-index d2cb065..9d264af 100644
+index 6b0ad2aa7a53629645aa8dcd6d38a5eb898094a6..27c3951c2154d48d621e7b08491a84b9bb1bc66c 100644
 --- a/src/common/map/base-layer.ts
 +++ b/src/common/map/base-layer.ts
-@@ -1,13 +1,18 @@
- import type { maplibreGL } from "@maplibre/maplibre-gl-leaflet";
- import type { Map as LeafletMap, TileLayerOptions } from "leaflet";
--import type {
--  setRTLTextPlugin,
--  setWorkerUrl,
--  StyleSpecification,
--} from "maplibre-gl";
-+import type { setWorkerUrl, StyleSpecification } from "maplibre-gl";
+@@ -4,6 +4,15 @@ import type { setWorkerUrl, StyleSpecification } from "maplibre-gl";
  import { deepEqual } from "../util/deep-equal";
  import type { LeafletModuleType } from "../dom/setup-leaflet-map";
  import type { ResolvedMapStyle } from "./map-styles";
@@ -238,18 +230,7 @@ index d2cb065..9d264af 100644
  import {
    MAP_TILES_PATH,
    mapTilesUrl,
-@@ -24,10 +29,6 @@ const SHIPPED_STYLES = {
-   dark: "/static/map/dark.json",
- } as const;
- 
--// Without it Arabic and Hebrew labels render reversed. Loaded by MapLibre's
--// worker, hence a URL rather than an import.
--export const RTL_TEXT_PLUGIN_URL = "/static/map/mapbox-gl-rtl-text.js";
--
- // MapLibre needs WebGL2 even for raster, so the fallback stays a Leaflet layer.
- // OSM serves no @2x variant.
- const RASTER_TILE_URL = `${MAP_TILES_PATH}/raster/{z}/{x}/{y}.png?token={token}`;
-@@ -57,8 +58,21 @@ type TokenTileLayerOptions = TileLayerOptions & { token?: string };
+@@ -49,8 +58,21 @@ type TokenTileLayerOptions = TileLayerOptions & { token?: string };
  export interface MapBaseLayer {
    // A no-op for raster, which has no dark variant and is inverted in CSS.
    setMapStyle: (style: ResolvedMapStyle) => void;
@@ -271,25 +252,7 @@ index d2cb065..9d264af 100644
  let webGL2Supported: boolean | undefined;
  
  // Rules out iOS below 15, older Android tablets and blocklisted drivers.
-@@ -78,13 +92,10 @@ export const supportsWebGL2 = (): boolean => {
- 
- // The one gate for MapLibre, whether through the Leaflet adapter or the
- // engine `ha-map` drives directly. Its worker is bundled per build target
--// like the rest of it, so wherever the page runs, the worker runs too - with
--// one exception. Babel transpiles everything MapLibre is written in except
--// BigInt literals, which have no ES2017 spelling. A browser without BigInt
--// (Chromium below 67, such as Fire OS 5 tablets) cannot parse the chunk, and
--// a worker that cannot parse never reports back, hence the check up front.
--export const supportsVectorMaps = (): boolean =>
--  supportsWebGL2() && typeof BigInt === "function";
-+// like the rest of it, so wherever the page runs, the worker runs too: the
-+// legacy floor (Chrome 67 / Safari 15) guarantees the BigInt literals MapLibre
-+// uses, which Babel cannot transpile.
-+export const supportsVectorMaps = (): boolean => supportsWebGL2();
- 
- // The demo has no core to proxy through. OSM sets CORS on its tiles but not on
- // its glyphs, which is why those come from VersaTiles.
-@@ -123,8 +134,12 @@ const fetchStyle = (url: string): Promise<string> => {
+@@ -116,8 +138,12 @@ const fetchStyle = (url: string): Promise<string> => {
  };
  
  export const loadStyle = async (
@@ -303,26 +266,7 @@ index d2cb065..9d264af 100644
    const shipped = mapStyle.shipped && SHIPPED_STYLES[mapStyle.shipped];
  
    // Anything that does not ship is built here, from the same builder: its own
-@@ -162,39 +177,30 @@ export const ensureWorkerUrl = (setUrl: typeof setWorkerUrl) => {
-   setUrl(new URL(__MAPLIBRE_WORKER_URL__, location.href).href);
- };
- 
--// Global to MapLibre, and it throws when set twice.
--let rtlTextPluginRequested = false;
--export const ensureRTLTextPlugin = (setPlugin: typeof setRTLTextPlugin) => {
--  if (rtlTextPluginRequested) {
--    return;
--  }
--  rtlTextPluginRequested = true;
--  setPlugin(new URL(RTL_TEXT_PLUGIN_URL, location.href).href, true).catch(
--    () => {
--      // RTL labels stay reversed; everything else still renders.
--    }
--  );
--};
--
- const createVectorLayer = async (
-   createLayer: typeof maplibreGL,
+@@ -161,20 +187,25 @@ const createVectorLayer = async (
    leaflet: LeafletModuleType,
    map: LeafletMap,
    mapStyle: ResolvedMapStyle,
@@ -356,7 +300,7 @@ index d2cb065..9d264af 100644
      });
      // The plugin builds the MapLibre map in `onAdd`, so a refused WebGL
      // context throws here. Keep it guarded or that loses the fallback. The
-@@ -223,6 +229,8 @@ const createVectorLayer = async (
+@@ -203,6 +234,8 @@ const createVectorLayer = async (
    // A fallback hands this to the raster layer, and a rotation that already
    // happened is not announced again.
    let currentToken = token;
@@ -365,7 +309,7 @@ index d2cb065..9d264af 100644
  
    const glMap = layer.getMaplibreMap();
    let fallbackTimeout: number | undefined;
-@@ -243,7 +251,14 @@ const createVectorLayer = async (
+@@ -223,7 +256,14 @@ const createVectorLayer = async (
      } catch {
        // Nothing left to detach.
      }
@@ -381,7 +325,7 @@ index d2cb065..9d264af 100644
    };
  
    const scheduleSwap = () => {
-@@ -274,7 +289,7 @@ const createVectorLayer = async (
+@@ -254,7 +294,7 @@ const createVectorLayer = async (
    const applyStyle = (newStyle: ResolvedMapStyle) => {
      const request = ++latestRequest;
  
@@ -390,7 +334,7 @@ index d2cb065..9d264af 100644
        .then((style) => {
          if (request === latestRequest) {
            appliedStyle = newStyle;
-@@ -293,7 +308,16 @@ const createVectorLayer = async (
+@@ -273,7 +313,16 @@ const createVectorLayer = async (
    // token. Throttled, or a proxy refusing for another reason loops.
    let lastRecovery = 0;
    glMap.on("error", (event) => {
@@ -407,7 +351,7 @@ index d2cb065..9d264af 100644
      // 403 is a stale token, 404 the proxy not registered yet during a restart,
      // and no status at all a network failure. All three recover the same way,
      // and a token that comes back unchanged costs nothing.
-@@ -312,7 +336,7 @@ const createVectorLayer = async (
+@@ -292,7 +341,7 @@ const createVectorLayer = async (
    // style that is refused just as the last one was, so it proves nothing.
    const unsubscribeToken = subscribeMapTilesToken((newToken) => {
      currentToken = newToken;
@@ -416,7 +360,7 @@ index d2cb065..9d264af 100644
        refused = false;
        applyStyle(requestedStyle);
      }
-@@ -325,44 +349,99 @@ const createVectorLayer = async (
+@@ -305,44 +354,99 @@ const createVectorLayer = async (
          return;
        }
        requestedStyle = newStyle;
@@ -541,7 +485,7 @@ index d2cb065..9d264af 100644
      (layer.options as TokenTileLayerOptions).token = newToken;
      if (refused) {
        refused = false;
-@@ -371,7 +450,19 @@ const createRasterLayer = (
+@@ -351,7 +455,19 @@ const createRasterLayer = (
    });
    map.on("unload", unsubscribe);
  
@@ -562,7 +506,7 @@ index d2cb065..9d264af 100644
  };
  
  export const createBaseLayer = async (
-@@ -380,7 +471,10 @@ export const createBaseLayer = async (
+@@ -360,7 +476,10 @@ export const createBaseLayer = async (
    mapStyle: ResolvedMapStyle,
    token: string | undefined,
    // Skip the vector layer, e.g. after a permanent WebGL context loss
@@ -574,13 +518,7 @@ index d2cb065..9d264af 100644
  ): Promise<MapBaseLayer> => {
    if (!rasterOnly && supportsVectorMaps()) {
      let vectorLayer: MapBaseLayer | undefined;
-@@ -390,13 +484,15 @@ export const createBaseLayer = async (
-         import("maplibre-gl"),
-       ]);
-       ensureWorkerUrl(maplibre.setWorkerUrl);
--      ensureRTLTextPlugin(maplibre.setRTLTextPlugin);
-       vectorLayer = await createVectorLayer(
-         createLayer,
+@@ -375,7 +494,10 @@ export const createBaseLayer = async (
          leaflet,
          map,
          mapStyle,
@@ -592,7 +530,7 @@ index d2cb065..9d264af 100644
        );
      } catch {
        // No chunk, no vector map - but still a map.
-@@ -405,5 +501,12 @@ export const createBaseLayer = async (
+@@ -384,5 +506,12 @@ export const createBaseLayer = async (
        return vectorLayer;
      }
    }
@@ -607,7 +545,7 @@ index d2cb065..9d264af 100644
 +  );
  };
 diff --git a/src/common/map/engines/leaflet-map-engine.ts b/src/common/map/engines/leaflet-map-engine.ts
-index 3c5db8d..fa87cef 100644
+index 3c5db8d50edbb4974ca9261f5b25b7d4f399b443..fa87cef17cf1d526639699660db712e899a6bd73 100644
 --- a/src/common/map/engines/leaflet-map-engine.ts
 +++ b/src/common/map/engines/leaflet-map-engine.ts
 @@ -13,6 +13,7 @@ import { DecoratedMarker } from "../decorated_marker";
@@ -642,20 +580,18 @@ index 3c5db8d..fa87cef 100644
      this.leafletMap?.zoomControl?.setPosition(position);
    }
 diff --git a/src/common/map/engines/maplibre-map-engine.ts b/src/common/map/engines/maplibre-map-engine.ts
-index 251adf4..6b8626a 100644
+index d8598b50e0967ad592bbc717007046992c47d93b..0e63093cee6f4e2d824e4124604c07de944734b0 100644
 --- a/src/common/map/engines/maplibre-map-engine.ts
 +++ b/src/common/map/engines/maplibre-map-engine.ts
-@@ -16,8 +16,8 @@ import {
- } from "../marker-accessibility";
+@@ -17,6 +17,7 @@ import {
  import {
    CONTEXT_RESTORE_GRACE,
--  ensureRTLTextPlugin,
    ensureWorkerUrl,
 +  isYandexTilesUrl,
    loadStyle,
    MAP_MAX_ZOOM,
    MAP_MIN_ZOOM,
-@@ -31,6 +31,7 @@ import {
+@@ -30,6 +31,7 @@ import {
  import { deepEqual } from "../../util/deep-equal";
  import { isTouch } from "../../../util/is_touch";
  import type {
@@ -663,7 +599,7 @@ index 251adf4..6b8626a 100644
    MapCircleHandle,
    MapCircleOptions,
    MapClusterIcon,
-@@ -53,6 +54,7 @@ import type {
+@@ -52,6 +54,7 @@ import type {
    MapPathHandle,
    MapView,
  } from "../map-engine";
@@ -671,7 +607,7 @@ index 251adf4..6b8626a 100644
  import { destinationPoint, distanceMeters, pointEastOf } from "../map-engine";
  import type { ResolvedMapStyle } from "../map-styles";
  import {
-@@ -289,6 +291,8 @@ export class MapLibreMapEngine implements MapEngine {
+@@ -288,6 +291,8 @@ export class MapLibreMapEngine implements MapEngine {
  
    private _requestedStyle!: ResolvedMapStyle;
  
@@ -680,15 +616,7 @@ index 251adf4..6b8626a 100644
    private _latestStyleRequest = 0;
  
    private _contextLost = false;
-@@ -320,7 +324,6 @@ export class MapLibreMapEngine implements MapEngine {
-     const maplibre = await import("maplibre-gl");
-     this._maplibre = maplibre;
-     ensureWorkerUrl(maplibre.setWorkerUrl);
--    ensureRTLTextPlugin(maplibre.setRTLTextPlugin);
- 
-     // MapLibre's stylesheet for controls and popups; one link per root
-     const root = container.parentNode;
-@@ -333,9 +336,10 @@ export class MapLibreMapEngine implements MapEngine {
+@@ -331,9 +336,10 @@ export class MapLibreMapEngine implements MapEngine {
  
      this._appliedStyle = options.mapStyle;
      this._requestedStyle = options.mapStyle;
@@ -700,7 +628,7 @@ index 251adf4..6b8626a 100644
      if (this._destroyed) {
        return;
      }
-@@ -357,7 +361,8 @@ export class MapLibreMapEngine implements MapEngine {
+@@ -355,7 +361,8 @@ export class MapLibreMapEngine implements MapEngine {
        // Proxied by core behind a token; absolute so the worker can resolve them
        transformRequest: (url) => ({
          ...withMapTilesToken(url),
@@ -710,7 +638,7 @@ index 251adf4..6b8626a 100644
        }),
      });
      map.touchZoomRotate.disableRotation();
-@@ -370,7 +375,18 @@ export class MapLibreMapEngine implements MapEngine {
+@@ -368,7 +375,18 @@ export class MapLibreMapEngine implements MapEngine {
      // restart, no status: network. Throttled so another refusal cannot loop.
      let lastRecovery = 0;
      map.on("error", (event) => {
@@ -729,7 +657,7 @@ index 251adf4..6b8626a 100644
        if (status !== undefined && status !== 403 && status !== 404) {
          return;
        }
-@@ -381,9 +397,21 @@ export class MapLibreMapEngine implements MapEngine {
+@@ -379,9 +397,21 @@ export class MapLibreMapEngine implements MapEngine {
        this._refused = true;
        refreshMapTilesToken();
      });
@@ -752,7 +680,7 @@ index 251adf4..6b8626a 100644
          this._refused = false;
          this._applyStyle(this._requestedStyle);
        }
-@@ -584,13 +612,27 @@ export class MapLibreMapEngine implements MapEngine {
+@@ -582,13 +612,27 @@ export class MapLibreMapEngine implements MapEngine {
        return;
      }
      this._requestedStyle = mapStyle;
@@ -782,7 +710,7 @@ index 251adf4..6b8626a 100644
          if (request === this._latestStyleRequest && this._map) {
            this._map.setStyle(style, {
 diff --git a/src/common/map/map-engine.ts b/src/common/map/map-engine.ts
-index 83deabc..a282f15 100644
+index 83deabc685ced8eacd350a47b681bec4ee23f5fc..a282f15f355daf875b7023520fb729571924fae4 100644
 --- a/src/common/map/map-engine.ts
 +++ b/src/common/map/map-engine.ts
 @@ -9,6 +9,18 @@
@@ -835,7 +763,7 @@ index 83deabc..a282f15 100644
    /** Show a scale ruler (bottom start); null hides it */
 diff --git a/src/common/map/yandex-map.ts b/src/common/map/yandex-map.ts
 new file mode 100644
-index 0000000..c0158da
+index 0000000000000000000000000000000000000000..c0158da1203309080e4062c0f2e9b7647524bf08
 --- /dev/null
 +++ b/src/common/map/yandex-map.ts
 @@ -0,0 +1,134 @@
@@ -974,10 +902,10 @@ index 0000000..c0158da
 +    ? YANDEX_MAPS_URL
 +    : YANDEX_MAPS_EN_URL;
 diff --git a/src/components/map/ha-map.ts b/src/components/map/ha-map.ts
-index 771af52..d9a6c60 100644
+index cb89ce145a2d74d79d1ff231b92daca3996fc07e..0fe4fb9fc8f9f54eb5aa046ec9376ae4c361a8a2 100644
 --- a/src/components/map/ha-map.ts
 +++ b/src/components/map/ha-map.ts
-@@ -23,6 +23,8 @@ import { supportsVectorMaps } from "../../common/map/base-layer";
+@@ -25,6 +25,8 @@ import { supportsVectorMaps } from "../../common/map/base-layer";
  import type {
    MapCircleHandle,
    MapClusterIcon,
@@ -986,9 +914,9 @@ index 771af52..d9a6c60 100644
    MapControlPosition,
    MapEngine,
    MapFitPadding,
-@@ -68,7 +70,13 @@ import {
-   uiContext,
+@@ -71,7 +73,13 @@ import {
  } from "../../data/context";
+ import { UNAVAILABLE, UNKNOWN } from "../../data/entity/entity";
  import type { EntityRegistryEntry } from "../../data/entity/entity_registry";
 +import type { MapBasemapUserData } from "../../data/frontend";
  import { ensureMapTilesToken } from "../../data/map_tiles";
@@ -1000,7 +928,7 @@ index 771af52..d9a6c60 100644
  import "../ha-tooltip";
  import type {
    HomeAssistantConfig,
-@@ -332,6 +340,13 @@ export class HaMap extends ReactiveElement {
+@@ -335,6 +343,13 @@ export class HaMap extends ReactiveElement {
    })
    private _config!: HassConfig;
  
@@ -1014,7 +942,7 @@ index 771af52..d9a6c60 100644
    @state()
    @consume({ context: uiContext, subscribe: true })
    private _ui!: HomeAssistantUI;
-@@ -395,10 +410,16 @@ export class HaMap extends ReactiveElement {
+@@ -398,10 +413,16 @@ export class HaMap extends ReactiveElement {
  
    @state() private _loaded = false;
  
@@ -1031,7 +959,7 @@ index 771af52..d9a6c60 100644
    // Reconciled by id, so updates move handles instead of recreating them
    private _editableHandles = new Map<
      string,
-@@ -503,6 +524,10 @@ export class HaMap extends ReactiveElement {
+@@ -506,6 +527,10 @@ export class HaMap extends ReactiveElement {
      this._removeEditableLocations();
      this._focusPoints = [];
      this._focusZonePoints = [];
@@ -1042,7 +970,7 @@ index 771af52..d9a6c60 100644
  
      this._pendingFit = undefined;
      this._hasFitted = false;
-@@ -513,12 +538,23 @@ export class HaMap extends ReactiveElement {
+@@ -516,12 +541,23 @@ export class HaMap extends ReactiveElement {
      }
    }
  
@@ -1066,7 +994,7 @@ index 771af52..d9a6c60 100644
      let autoFitRequired = false;
      const oldStates = changedProps.get("_states") as HassEntities | undefined;
  
-@@ -660,6 +696,119 @@ export class HaMap extends ReactiveElement {
+@@ -683,6 +719,119 @@ export class HaMap extends ReactiveElement {
      );
    }
  
@@ -1186,7 +1114,7 @@ index 771af52..d9a6c60 100644
    private _updateMapAppearance(): void {
      // A theme repaints the map by setting --ha-color-map-* on this element;
      // WebGL cannot read those, so they are collected here and rebuilt into
-@@ -782,6 +931,7 @@ export class HaMap extends ReactiveElement {
+@@ -811,6 +960,7 @@ export class HaMap extends ReactiveElement {
          ],
          zoom: this.zoom,
          mapStyle: this._resolvedMapStyle,
@@ -1194,7 +1122,7 @@ index 771af52..d9a6c60 100644
          token,
          rasterOnly: this._forceLeaflet,
          zoomControlPosition: this.zoomPosition,
-@@ -798,6 +948,8 @@ export class HaMap extends ReactiveElement {
+@@ -827,6 +977,8 @@ export class HaMap extends ReactiveElement {
              }
            },
            fatal: () => this._handleEngineFatal(),
@@ -1203,7 +1131,7 @@ index 771af52..d9a6c60 100644
            drawn: () => this._markDrawn(attempt),
          },
        });
-@@ -810,7 +962,9 @@ export class HaMap extends ReactiveElement {
+@@ -839,7 +991,9 @@ export class HaMap extends ReactiveElement {
          throw new Error("Map engine failed during setup");
        }
        this._engine = engine;
@@ -1213,7 +1141,7 @@ index 771af52..d9a6c60 100644
        this._loaded = true;
        fireEvent(this, "editing-available-changed", {
          available: !!engine.editing,
-@@ -1743,8 +1897,63 @@ export class HaMap extends ReactiveElement {
+@@ -1787,8 +1941,63 @@ export class HaMap extends ReactiveElement {
    static styles = css`
      :host {
        display: block;
@@ -1278,7 +1206,7 @@ index 771af52..d9a6c60 100644
        height: 100%;
        /* The map arrives in one piece: the container carries the cartography's
 diff --git a/src/data/frontend.ts b/src/data/frontend.ts
-index ca90689..1c00780 100644
+index e78bf1f7ef7063ec97f9d5b3e4bd0ea7f4bff2b9..b379cc6d1732545bcb42bfbb9a984c66cc145320 100644
 --- a/src/data/frontend.ts
 +++ b/src/data/frontend.ts
 @@ -6,13 +6,25 @@ export interface SurveyInteraction {
@@ -1309,7 +1237,7 @@ index ca90689..1c00780 100644
    hiddenPanels?: string[];
 diff --git a/src/panels/map/dialog-yandex-map-settings.ts b/src/panels/map/dialog-yandex-map-settings.ts
 new file mode 100644
-index 0000000..e84f577
+index 0000000000000000000000000000000000000000..e84f5778028c89c94ef4c552f466339911db06cc
 --- /dev/null
 +++ b/src/panels/map/dialog-yandex-map-settings.ts
 @@ -0,0 +1,281 @@
@@ -1595,7 +1523,7 @@ index 0000000..e84f577
 +  }
 +}
 diff --git a/src/panels/map/ha-panel-map.ts b/src/panels/map/ha-panel-map.ts
-index f53309e..2d3fa53 100644
+index f53309e32da1d201ba3c8437f1a3ea67c9a187a8..2d3fa53a1a73fdfdc9a92977cc167e66e238ece7 100644
 --- a/src/panels/map/ha-panel-map.ts
 +++ b/src/panels/map/ha-panel-map.ts
 @@ -1,7 +1,8 @@
@@ -1664,7 +1592,7 @@ index f53309e..2d3fa53 100644
      super.willUpdate(changedProps);
      if (!changedProps.has("hass")) {
 diff --git a/test/common/map/base-layer.test.ts b/test/common/map/base-layer.test.ts
-index 5b58b32..ac29398 100644
+index 2c09f5a5e0a439ad71c67dd266544f7a6339b942..ac29398f75fe9b683f26b86d584a87a37c4f3568 100644
 --- a/test/common/map/base-layer.test.ts
 +++ b/test/common/map/base-layer.test.ts
 @@ -1,5 +1,6 @@
@@ -1674,20 +1602,7 @@ index 5b58b32..ac29398 100644
  
  // The fallback to raster tiles is what keeps the map working on devices
  // without WebGL2, on instances that cannot load the MapLibre chunk, and when
-@@ -40,11 +41,9 @@ vi.mock("../../../src/data/map_tiles", () => ({
- const emitToken = (token: string) =>
-   tokenListeners.forEach((listener) => listener(token));
- 
--const setRTLTextPlugin = vi.hoisted(() => vi.fn(async () => undefined));
--
- const setWorkerUrl = vi.hoisted(() => vi.fn());
- 
--vi.mock("maplibre-gl", () => ({ setRTLTextPlugin, setWorkerUrl }));
-+vi.mock("maplibre-gl", () => ({ setWorkerUrl }));
- 
- // What the build wrote out, which loadStyle fetches instead of building.
- const COLORFUL = { palette: "colorful", shipped: "light" } as const;
-@@ -57,12 +56,13 @@ const STYLE = {
+@@ -55,12 +56,13 @@ const STYLE = {
    sprite: [{ id: "base", url: "/static/map/sprites/base?v=abc12345" }],
  };
  
@@ -1703,14 +1618,10 @@ index 5b58b32..ac29398 100644
      rasterHandlers[event] = handler;
    }),
    options: {} as Record<string, unknown>,
-@@ -229,16 +229,126 @@ describe("createBaseLayer", () => {
+@@ -227,6 +229,128 @@ describe("createBaseLayer", () => {
      expect(options.referrerPolicy).toBe("origin");
    });
  
--  // MapLibre's code has BigInt literals in it, which Babel cannot transpile
--  // away, and a worker that fails to parse is silent - so no BigInt, no vector.
--  it("falls back to raster tiles without BigInt", async () => {
--    vi.stubGlobal("BigInt", undefined);
 +  it("uses the owner-key Yandex raster without HA token refresh", async () => {
 +    const createBaseLayer = await setWebGL2(false);
 +    const onBaseMapError = vi.fn();
@@ -1787,7 +1698,7 @@ index 5b58b32..ac29398 100644
 +  });
 +
 +  it("keeps map_style separate while Yandex Tiles is selected", async () => {
-     const createBaseLayer = await setWebGL2(true);
++    const createBaseLayer = await setWebGL2(true);
 +    const baseLayer = await createBaseLayer(
 +      leaflet,
 +      map,
@@ -1796,13 +1707,10 @@ index 5b58b32..ac29398 100644
 +      false,
 +      { provider: "yandex", apiKey: "synthetic-test-key", language: "ru_RU" }
 +    );
- 
--    await createBaseLayer(leaflet, map, COLORFUL, TOKEN);
++
 +    baseLayer.setMapStyle(DARK);
 +    expect(glMap.setStyle).not.toHaveBeenCalled();
- 
--    expect(isRaster()).toBe(true);
--    expect(maplibreGL).not.toHaveBeenCalled();
++
 +    baseLayer.setBaseMap({ provider: "osm" });
 +    await vi.waitFor(() => expect(glMap.setStyle).toHaveBeenCalledOnce());
 +    expect(glMap.setStyle.mock.calls[0][0]).toMatchObject({
@@ -1834,30 +1742,13 @@ index 5b58b32..ac29398 100644
 +
 +    expect(onBaseMapError).toHaveBeenCalledWith("rate_limited");
 +    expect(refreshMapTilesToken).not.toHaveBeenCalled();
-   });
- 
++  });
++
    // The worker is an entry of the build, and the build hands over its URL.
-@@ -257,18 +367,6 @@ describe("createBaseLayer", () => {
-     );
-   });
- 
--  it("registers the RTL text plugin once, lazily, from our own host", async () => {
--    const createBaseLayer = await setWebGL2(true);
--    await createBaseLayer(leaflet, map, COLORFUL, TOKEN);
--    await createBaseLayer(leaflet, map, COLORFUL, TOKEN);
--
--    expect(setRTLTextPlugin).toHaveBeenCalledOnce();
--    expect(setRTLTextPlugin).toHaveBeenCalledWith(
--      `${location.origin}/static/map/mapbox-gl-rtl-text.js`,
--      true
--    );
--  });
--
-   it("uses vector tiles when WebGL2 is available", async () => {
-     const createBaseLayer = await setWebGL2(true);
- 
+   // Absolute, because on Cast the page is not served from the instance.
+   it("points MapLibre at the built worker once, before the first map", async () => {
 diff --git a/test/common/map/maplibre-map-engine.test.ts b/test/common/map/maplibre-map-engine.test.ts
-index 9632d63..268fcb2 100644
+index d979066565f7505f2b03663b007651b16398aedb..268fcb25fe60f5fc5e26e9e31fdb5a7e06223a0c 100644
 --- a/test/common/map/maplibre-map-engine.test.ts
 +++ b/test/common/map/maplibre-map-engine.test.ts
 @@ -10,7 +10,9 @@ import {
@@ -1891,23 +1782,7 @@ index 9632d63..268fcb2 100644
        this.styleLoaded = FakeMap.startLoaded;
        FakeMap.instances.push(this);
      }
-@@ -370,7 +376,6 @@ vi.mock("maplibre-gl", () => ({
-   AttributionControl: fakes.FakeAttributionControl,
-   NavigationControl: vi.fn(),
-   ScaleControl: vi.fn(),
--  setRTLTextPlugin: vi.fn(),
-   setWorkerUrl: vi.fn(),
- }));
- 
-@@ -378,7 +383,6 @@ const loadStyle = vi.hoisted(() => vi.fn());
- vi.mock("../../../src/common/map/base-layer", async (importOriginal) => ({
-   ...(await importOriginal<Record<string, unknown>>()),
-   loadStyle,
--  ensureRTLTextPlugin: vi.fn(),
-   ensureWorkerUrl: vi.fn(),
- }));
- 
-@@ -417,7 +421,10 @@ const viewport = {
+@@ -415,7 +421,10 @@ const viewport = {
    },
  };
  
@@ -1919,7 +1794,7 @@ index 9632d63..268fcb2 100644
    const container = document.createElement("div");
    document.body.appendChild(container);
    const engine = new MapLibreMapEngine();
-@@ -425,6 +432,7 @@ const createEngine = async (events: Partial<MapEngineEvents> = {}) => {
+@@ -423,6 +432,7 @@ const createEngine = async (events: Partial<MapEngineEvents> = {}) => {
      center: [52, 4],
      zoom: 13,
      mapStyle: { palette: "colorful" as const },
@@ -1927,7 +1802,7 @@ index 9632d63..268fcb2 100644
      zoomControlPosition: "topleft",
      events,
    });
-@@ -512,6 +520,27 @@ describe("MapLibreMapEngine", () => {
+@@ -510,6 +520,27 @@ describe("MapLibreMapEngine", () => {
      });
    });
  
@@ -1955,7 +1830,7 @@ index 9632d63..268fcb2 100644
    afterEach(() => {
      document.body.innerHTML = "";
      vi.useRealTimers();
-@@ -666,6 +695,37 @@ describe("MapLibreMapEngine", () => {
+@@ -664,6 +695,37 @@ describe("MapLibreMapEngine", () => {
        expect(loadStyle).toHaveBeenCalledTimes(2);
        expect(map.setStyle).toHaveBeenCalledOnce();
      });
@@ -1995,7 +1870,7 @@ index 9632d63..268fcb2 100644
    describe("WebGL context loss", () => {
 diff --git a/test/common/map/yandex-map.test.ts b/test/common/map/yandex-map.test.ts
 new file mode 100644
-index 0000000..81e2253
+index 0000000000000000000000000000000000000000..81e2253e9af573ae9fce2faa1b25850adb70f040
 --- /dev/null
 +++ b/test/common/map/yandex-map.test.ts
 @@ -0,0 +1,63 @@
@@ -2063,10 +1938,10 @@ index 0000000..81e2253
 +  });
 +});
 diff --git a/test/components/map/ha-map-engine.test.ts b/test/components/map/ha-map-engine.test.ts
-index b3893a1..12f4351 100644
+index a41822eb7fdb2d64d41b8ef1abb74dd073514547..cd54abc7d04b9f88abf3065c69ee5af1990a0b66 100644
 --- a/test/components/map/ha-map-engine.test.ts
 +++ b/test/components/map/ha-map-engine.test.ts
-@@ -69,6 +69,8 @@ const fakeEngine = vi.hoisted(() => {
+@@ -75,6 +75,8 @@ const fakeEngine = vi.hoisted(() => {
  
      setMapStyle = vi.fn();
  
@@ -2075,8 +1950,8 @@ index b3893a1..12f4351 100644
      setZoomControlPosition = vi.fn();
  
      setScaleRuler = vi.fn();
-@@ -230,6 +232,33 @@ describe("ha-map engine selection", () => {
-     expect(entityHandles(el)).toHaveLength(2);
+@@ -359,6 +361,33 @@ describe("ha-map engine selection", () => {
+     });
    });
  
 +  it("clears transient Yandex warnings after a tile loads, but retains key and rate errors", async () => {
@@ -2111,7 +1986,7 @@ index b3893a1..12f4351 100644
      el.themeMode = "auto";
 diff --git a/test/data/frontend.test.ts b/test/data/frontend.test.ts
 new file mode 100644
-index 0000000..946a12e
+index 0000000000000000000000000000000000000000..946a12e677a4696a967c99a42c536b11ff9b850b
 --- /dev/null
 +++ b/test/data/frontend.test.ts
 @@ -0,0 +1,19 @@
@@ -2136,7 +2011,7 @@ index 0000000..946a12e
 +});
 diff --git a/test/panels/map/dialog-yandex-map-settings.test.ts b/test/panels/map/dialog-yandex-map-settings.test.ts
 new file mode 100644
-index 0000000..6c9418f
+index 0000000000000000000000000000000000000000..6c9418f2a1ebfc31408bfc4e17cff4544c06e47e
 --- /dev/null
 +++ b/test/panels/map/dialog-yandex-map-settings.test.ts
 @@ -0,0 +1,152 @@

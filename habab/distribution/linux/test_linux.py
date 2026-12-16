@@ -76,7 +76,7 @@ class LinuxInstallTests(unittest.TestCase):
         wheel = b"wheel-fixture"
         (app / "frontend/front.whl").write_bytes(wheel)
         (app / "frontend-release.json").write_text(json.dumps({"filename": "front.whl", "bytes": len(wheel), "sha256": hashlib.sha256(wheel).hexdigest()}))
-        (payload / "release.json").write_text(json.dumps({"architecture": "arm64", "product_version": version, "source_sha": source, "home_assistant": "2026.10.2", "frontend": "2026.10.2", "codex": "0.166.0"}))
+        (payload / "release.json").write_text(json.dumps({"architecture": "arm64", "product_version": version, "source_sha": source, "home_assistant": "2026.12.2", "frontend": "2026.12.2", "codex": "0.166.0"}))
         pins = {"node": {"version": "24.22.1", "url": "node", "sha256": ""}, "opencode": {"version": "1.14.21", "url": "oc", "integrity": ""}}
         node, oc = self._archives()
         pins["node"]["sha256"] = hashlib.sha256(node).hexdigest()

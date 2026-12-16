@@ -39,7 +39,7 @@ def check_host(os_release=None, machine=None, version=None):
         raise ValueError("Supported architecture: ARM64 only")
     version = version or sys.version_info[:3]
     if tuple(version) < MIN_PYTHON:
-        raise ValueError("Home Assistant Core 2026.10.2 requires Python 3.14.2 or newer")
+        raise ValueError("Home Assistant Core 2026.12.2 requires Python 3.14.2 or newer")
 
 
 def sha256_file(path):

@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       wheel_version:
-        description: Fresh Habab frontend version (20260930.4+habab.N)
+        description: Fresh Habab frontend version (20261125.5+habab.N)
         required: true
         type: string
       frontend_run_id:

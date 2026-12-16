@@ -1,8 +1,8 @@
 diff --git a/build-scripts/gulp/gather-static.js b/build-scripts/gulp/gather-static.js
-index 7ca5d4f67..79bd2c258 100644
+index c7361acf59976eb01e3d64593daf76214cddf21b..9ad0cc6bdeea5c2fc51d9a6f3079a87210f7c246 100644
 --- a/build-scripts/gulp/gather-static.js
 +++ b/build-scripts/gulp/gather-static.js
-@@ -49,7 +49,7 @@ function copyFonts(staticDir) {
+@@ -53,7 +53,7 @@ function copyFonts(staticDir) {
      npmPath("roboto-fontface/fonts/roboto/"),
      staticPath("fonts/roboto/"),
      {
@@ -11,8 +11,98 @@ index 7ca5d4f67..79bd2c258 100644
      }
    );
  }
+diff --git a/build-scripts/gulp/rspack.js b/build-scripts/gulp/rspack.js
+index c38d4211165ccbf13e3f19812b8339f3de2d86f5..42398f3c456848b31582020074a701550bed9ef3 100644
+--- a/build-scripts/gulp/rspack.js
++++ b/build-scripts/gulp/rspack.js
+@@ -181,6 +181,17 @@ gulp.task("rspack-prod-app-modern", () =>
+   )
+ );
+ 
++gulp.task("rspack-prod-app-legacy", () =>
++  prodBuild(
++    createAppConfig({
++      isProdBuild: true,
++      isStatsBuild: env.isStatsBuild(),
++      isTestBuild: env.isTestBuild(),
++      latestBuild: false,
++    })
++  )
++);
++
+ gulp.task("rspack-dev-server-demo", () =>
+   runDevServer({
+     compiler: rspack(
+diff --git a/build-scripts/rspack.cjs b/build-scripts/rspack.cjs
+index dc494d2d472aa024cb741fbff8fb2ec1af3ba907..cf8dd8803c62ac5dfd2e6b167afecfd42cd9c3e6 100644
+--- a/build-scripts/rspack.cjs
++++ b/build-scripts/rspack.cjs
+@@ -19,6 +19,20 @@ const SafeWebpackBar = require("./safe-webpackbar.cjs");
+ const paths = require("./paths.cjs");
+ const bundle = require("./bundle.cjs");
+ 
++const getTerserParallelism = (value = process.env.HABAB_TERSER_WORKERS) => {
++  if (value === undefined) {
++    return true;
++  }
++  if (!/^\d+$/.test(value)) {
++    throw new Error("HABAB_TERSER_WORKERS must be a positive integer");
++  }
++  const workers = Number(value);
++  if (!Number.isSafeInteger(workers) || workers < 1) {
++    throw new Error("HABAB_TERSER_WORKERS must be a positive integer");
++  }
++  return workers;
++};
++
+ // Build-toolchain packages whose version changes the emitted bytes but which
+ // are loader/compiler machinery, not modules in the build graph — so rspack's
+ // node_modules snapshot cannot see them. Their versions are folded into the
+@@ -298,7 +312,7 @@ const createRspackConfig = ({
+     optimization: {
+       minimizer: [
+         new TerserPlugin({
+-          parallel: true,
++          parallel: getTerserParallelism(),
+           extractComments: true,
+           terserOptions: bundle.terserOptions({ latestBuild, isTestBuild }),
+         }),
+@@ -642,6 +656,7 @@ const createE2eTestAppConfig = ({
+   );
+ 
+ module.exports = {
++  getTerserParallelism,
+   createAppConfig,
+   createDemoConfig,
+   createCastConfig,
+diff --git a/src/data/context/dirty-state.ts b/src/data/context/dirty-state.ts
+index 9fdd88862ed8be37f5b539e2f186cf916b4e4bd9..056727e2071a6799dc7779b7bda59b1ab06b68dd 100644
+--- a/src/data/context/dirty-state.ts
++++ b/src/data/context/dirty-state.ts
+@@ -4,6 +4,11 @@ export const DEFAULT_DIRTY_STATE_KEY = "__default__";
+ 
+ export type DefaultDirtyStateKey = typeof DEFAULT_DIRTY_STATE_KEY;
+ 
++export interface DirtyStateProviderRegistration {
++  setDirty: (isDirty: boolean) => void;
++  unregister: () => void;
++}
++
+ export interface DirtyStateContext<
+   State = unknown,
+   Key extends string = DefaultDirtyStateKey,
+@@ -40,6 +45,9 @@ export const dirtyStateContext = createContext<DirtyStateContext>("dirtyState");
+ declare global {
+   interface Window {
+     isDirtyState?: boolean;
++    haRegisterDirtyStateProvider?: (
++      provider: object
++    ) => DirtyStateProviderRegistration;
+   }
+ 
+   interface HASSDomEvents {
 diff --git a/src/data/preloads.ts b/src/data/preloads.ts
-index 26b33b1f2..520090f74 100644
+index 26b33b1f25f99139c05f59df24f3f9877f38a9ba..520090f74e10e29231898a6c44d7299b6448c4a9 100644
 --- a/src/data/preloads.ts
 +++ b/src/data/preloads.ts
 @@ -1,9 +1,7 @@
@@ -26,25 +116,24 @@ index 26b33b1f2..520090f74 100644
 -  recorderInfoProm?: Promise<RecorderInfo>;
  }
 diff --git a/src/data/recorder.ts b/src/data/recorder.ts
-index ac5650ae7..c3567ace5 100644
+index 570dedf92cd9a42f44d5eaf26a740a5fe91549ab..13fbdb965e54a9d18db68baf0e03dfdfcd3f2557 100644
 --- a/src/data/recorder.ts
 +++ b/src/data/recorder.ts
-@@ -145,6 +145,13 @@ export const getRecorderInfo = (conn: Connection) =>
-     type: "recorder/info",
+@@ -208,6 +208,12 @@ export const fetchRecorderDatabaseUsage = (
+     type: "recorder/database_usage",
+     refresh,
    });
- 
 +export const getRecorderInfoIfAvailable = (
 +  hass: Pick<HomeAssistant, "config" | "connection">
 +): Promise<RecorderInfo | undefined> =>
 +  hass.config.components.includes("recorder")
 +    ? getRecorderInfo(hass.connection)
 +    : Promise.resolve(undefined);
-+
+ 
  export type EntityRecordingDisabler = "user";
  
- export interface RecorderEntityOptions {
 diff --git a/src/dialogs/config-flow/show-dialog-config-flow.ts b/src/dialogs/config-flow/show-dialog-config-flow.ts
-index 44b4acd4b..953cb9bd9 100644
+index 6ef515593f81d0c95c4f664e0f23cdd02fb023f7..6801ff8b97b1691ea7ee881cf4e6992ee1e2139e 100644
 --- a/src/dialogs/config-flow/show-dialog-config-flow.ts
 +++ b/src/dialogs/config-flow/show-dialog-config-flow.ts
 @@ -6,7 +6,10 @@ import {
@@ -59,7 +148,7 @@ index 44b4acd4b..953cb9bd9 100644
  import {
    loadDataEntryFlowDialog,
    loadFlowStepTranslations,
-@@ -15,282 +18,293 @@ import {
+@@ -15,282 +18,291 @@ import {
  
  export const loadConfigFlowDialog = loadDataEntryFlowDialog;
  
@@ -76,7 +165,7 @@ index 44b4acd4b..953cb9bd9 100644
 -    showDevices: true,
 -    createFlow: async (hass, handler) => {
 -      const [step] = await Promise.all([
--        createConfigFlow(hass, handler, dialogParams.entryId),
+-        createConfigFlow(hass.callApi, handler, dialogParams.entryId),
 -        hass.loadFragmentTranslation("config"),
 -        hass.loadBackendTranslation("config", handler),
 -        hass.loadBackendTranslation("selector", handler),
@@ -101,7 +190,7 @@ index 44b4acd4b..953cb9bd9 100644
 -      return step;
 -    },
 -    handleFlowStep: async (hass, flowId, data) => {
--      const step = await handleConfigFlowStep(hass, flowId, data);
+-      const step = await handleConfigFlowStep(hass.callApi, flowId, data);
 -      await loadFlowStepTranslations(hass, step);
 -      return step;
 -    },
@@ -113,7 +202,7 @@ index 44b4acd4b..953cb9bd9 100644
 +  showDevices: true,
 +  createFlow: async (hass, handler) => {
 +    const [step] = await Promise.all([
-+      createConfigFlow(hass, handler, dialogParams.entryId),
++      createConfigFlow(hass.callApi, handler, dialogParams.entryId),
 +      hass.loadFragmentTranslation("config"),
 +      hass.loadBackendTranslation("config", handler),
 +      hass.loadBackendTranslation("selector", handler),
@@ -138,11 +227,9 @@ index 44b4acd4b..953cb9bd9 100644
 +    return step;
 +  },
 +  handleFlowStep: async (hass, flowId, data) => {
-+    const step = await (handleFlowStepOverride ?? handleConfigFlowStep)(
-+      hass,
-+      flowId,
-+      data
-+    );
++    const step = handleFlowStepOverride
++      ? await handleFlowStepOverride(hass, flowId, data)
++      : await handleConfigFlowStep(hass.callApi, flowId, data);
 +    await loadFlowStepTranslations(hass, step);
 +    return step;
 +  },
@@ -277,8 +364,7 @@ index 44b4acd4b..953cb9bd9 100644
 -        ? html`<ha-markdown breaks .content=${description}></ha-markdown>`
 -        : "";
 -    },
-+    const prefix = options?.path?.[0] ? `sections.${options.path[0]}.` : "";
- 
+-
 -    renderShowFormStepFieldError(hass, step, error) {
 -      return (
 -        hass.localize(
@@ -287,18 +373,15 @@ index 44b4acd4b..953cb9bd9 100644
 -        ) || error
 -      );
 -    },
++    const prefix = options?.path?.[0] ? `sections.${options.path[0]}.` : "";
+ 
+-    renderShowFormStepFieldLocalizeValue(hass, step, key, values) {
+-      return hass.localize(`component.${step.handler}.selector.${key}`, values);
+-    },
 +    const description = hass.localize(
 +      `component.${step.translation_domain || step.handler}.config.step.${step.step_id}.${prefix}data_description.${field.name}`,
 +      step.description_placeholders
 +    );
- 
--    renderShowFormStepFieldLocalizeValue(hass, step, key) {
--      return hass.localize(`component.${step.handler}.selector.${key}`);
--    },
-+    return description
-+      ? html`<ha-markdown breaks .content=${description}></ha-markdown>`
-+      : "";
-+  },
  
 -    renderShowFormStepSubmitButton(hass, step) {
 -      return (
@@ -312,13 +395,9 @@ index 44b4acd4b..953cb9bd9 100644
 -        )
 -      );
 -    },
-+  renderShowFormStepFieldError(hass, step, error) {
-+    return (
-+      hass.localize(
-+        `component.${step.translation_domain || step.translation_domain || step.handler}.config.error.${error}`,
-+        step.description_placeholders
-+      ) || error
-+    );
++    return description
++      ? html`<ha-markdown breaks .content=${description}></ha-markdown>`
++      : "";
 +  },
  
 -    renderExternalStepHeader(hass, step) {
@@ -331,25 +410,20 @@ index 44b4acd4b..953cb9bd9 100644
 -        )
 -      );
 -    },
-+  renderShowFormStepFieldLocalizeValue(hass, step, key) {
-+    return hass.localize(`component.${step.handler}.selector.${key}`);
++  renderShowFormStepFieldLocalizeValue(hass, step, key, values) {
++    return hass.localize(`component.${step.handler}.selector.${key}`, values);
 +  },
  
 -    renderExternalStepDescription(hass, step) {
 -      const description = hass.localize(
 -        `component.${step.translation_domain || step.handler}.config.step.${step.step_id}.description`,
--        step.description_placeholders
--      );
-+  renderShowFormStepSubmitButton(hass, step) {
++  renderShowFormStepFieldError(hass, step, error) {
 +    return (
 +      hass.localize(
-+        `component.${step.handler}.config.step.${step.step_id}.submit`
-+      ) ||
-+      hass.localize(
-+        `ui.panel.config.integrations.config_flow.${
-+          step.last_step === false ? "next" : "submit"
-+        }`
-+      )
++        `component.${step.translation_domain || step.handler}.config.error.${error}`,
+         step.description_placeholders
+-      );
++      ) || error
 +    );
 +  },
  
@@ -372,13 +446,15 @@ index 44b4acd4b..953cb9bd9 100644
 -        }
 -      `;
 -    },
-+  renderExternalStepHeader(hass, step) {
++  renderShowFormStepSubmitButton(hass, step) {
 +    return (
 +      hass.localize(
-+        `component.${step.handler}.config.step.${step.step_id}.title`
++        `component.${step.handler}.config.step.${step.step_id}.submit`
 +      ) ||
 +      hass.localize(
-+        "ui.panel.config.integrations.config_flow.external_step.open_site"
++        `ui.panel.config.integrations.config_flow.${
++          step.last_step === false ? "next" : "submit"
++        }`
 +      )
 +    );
 +  },
@@ -390,11 +466,16 @@ index 44b4acd4b..953cb9bd9 100644
 -        }`,
 -        step.description_placeholders
 -      );
-+  renderExternalStepDescription(hass, step) {
-+    const description = hass.localize(
-+      `component.${step.translation_domain || step.handler}.config.step.${step.step_id}.description`,
-+      step.description_placeholders
++  renderExternalStepHeader(hass, step) {
++    return (
++      hass.localize(
++        `component.${step.handler}.config.step.${step.step_id}.title`
++      ) ||
++      hass.localize(
++        "ui.panel.config.integrations.config_flow.external_step.open_site"
++      )
 +    );
++  },
  
 -      return html`
 -        ${
@@ -409,6 +490,19 @@ index 44b4acd4b..953cb9bd9 100644
 -            : nothing
 -        }
 -      `;
+-    },
++  renderExternalStepDescription(hass, step) {
++    const description = hass.localize(
++      `component.${step.translation_domain || step.handler}.config.step.${step.step_id}.description`,
++      step.description_placeholders
++    );
+ 
+-    renderShowFormProgressHeader(hass, step) {
+-      return (
+-        hass.localize(
+-          `component.${step.handler}.config.step.${step.step_id}.title`
+-        ) || hass.localize(`component.${step.handler}.title`)
+-      );
 -    },
 +    return html`
 +      <p>
@@ -430,21 +524,6 @@ index 44b4acd4b..953cb9bd9 100644
 +    `;
 +  },
  
--    renderShowFormProgressHeader(hass, step) {
--      return (
--        hass.localize(
--          `component.${step.handler}.config.step.${step.step_id}.title`
--        ) || hass.localize(`component.${step.handler}.title`)
--      );
--    },
-+  renderCreateEntryDescription(hass, step) {
-+    const description = hass.localize(
-+      `component.${step.translation_domain || step.handler}.config.create_entry.${
-+        step.description || "default"
-+      }`,
-+      step.description_placeholders
-+    );
- 
 -    renderShowFormProgressDescription(hass, step) {
 -      const description = hass.localize(
 -        `component.${step.translation_domain || step.handler}.config.progress.${step.progress_action}`,
@@ -455,6 +534,21 @@ index 44b4acd4b..953cb9bd9 100644
 -            <ha-markdown allow-svg breaks .content=${description}></ha-markdown>
 -          `
 -        : "";
+-    },
++  renderCreateEntryDescription(hass, step) {
++    const description = hass.localize(
++      `component.${step.translation_domain || step.handler}.config.create_entry.${
++        step.description || "default"
++      }`,
++      step.description_placeholders
++    );
+ 
+-    renderMenuHeader(hass, step) {
+-      return (
+-        hass.localize(
+-          `component.${step.handler}.config.step.${step.step_id}.title`
+-        ) || hass.localize(`component.${step.handler}.title`)
+-      );
 -    },
 +    return html`
 +      ${
@@ -471,21 +565,6 @@ index 44b4acd4b..953cb9bd9 100644
 +    `;
 +  },
  
--    renderMenuHeader(hass, step) {
--      return (
--        hass.localize(
--          `component.${step.handler}.config.step.${step.step_id}.title`
--        ) || hass.localize(`component.${step.handler}.title`)
--      );
--    },
-+  renderShowFormProgressHeader(hass, step) {
-+    return (
-+      hass.localize(
-+        `component.${step.handler}.config.step.${step.step_id}.title`
-+      ) || hass.localize(`component.${step.handler}.title`)
-+    );
-+  },
- 
 -    renderMenuDescription(hass, step) {
 -      const description = hass.localize(
 -        `component.${step.translation_domain || step.handler}.config.step.${step.step_id}.description`,
@@ -496,6 +575,20 @@ index 44b4acd4b..953cb9bd9 100644
 -            <ha-markdown allow-svg breaks .content=${description}></ha-markdown>
 -          `
 -        : "";
+-    },
++  renderShowFormProgressHeader(hass, step) {
++    return (
++      hass.localize(
++        `component.${step.handler}.config.step.${step.step_id}.title`
++      ) || hass.localize(`component.${step.handler}.title`)
++    );
++  },
+ 
+-    renderMenuOption(hass, step, option) {
+-      return hass.localize(
+-        `component.${step.translation_domain || step.handler}.config.step.${step.step_id}.menu_options.${option}`,
+-        step.description_placeholders
+-      );
 -    },
 +  renderShowFormProgressDescription(hass, step) {
 +    const description = hass.localize(
@@ -509,9 +602,9 @@ index 44b4acd4b..953cb9bd9 100644
 +      : "";
 +  },
  
--    renderMenuOption(hass, step, option) {
+-    renderMenuOptionDescription(hass, step, option) {
 -      return hass.localize(
--        `component.${step.translation_domain || step.handler}.config.step.${step.step_id}.menu_options.${option}`,
+-        `component.${step.translation_domain || step.handler}.config.step.${step.step_id}.menu_option_descriptions.${option}`,
 -        step.description_placeholders
 -      );
 -    },
@@ -523,12 +616,9 @@ index 44b4acd4b..953cb9bd9 100644
 +    );
 +  },
  
--    renderMenuOptionDescription(hass, step, option) {
--      return hass.localize(
--        `component.${step.translation_domain || step.handler}.config.step.${step.step_id}.menu_option_descriptions.${option}`,
--        step.description_placeholders
--      );
--    },
+-    renderLoadingDescription(hass, reason, handler, step) {
+-      if (reason !== "loading_flow" && reason !== "loading_step") {
+-        return "";
 +  renderMenuDescription(hass, step) {
 +    const description = hass.localize(
 +      `component.${step.translation_domain || step.handler}.config.step.${step.step_id}.description`,
@@ -547,10 +637,7 @@ index 44b4acd4b..953cb9bd9 100644
 +      step.description_placeholders
 +    );
 +  },
- 
--    renderLoadingDescription(hass, reason, handler, step) {
--      if (reason !== "loading_flow" && reason !== "loading_step") {
--        return "";
++
 +  renderMenuOptionDescription(hass, step, option) {
 +    return hass.localize(
 +      `component.${step.translation_domain || step.handler}.config.step.${step.step_id}.menu_option_descriptions.${option}`,
@@ -599,7 +686,7 @@ index 44b4acd4b..953cb9bd9 100644
 +): void =>
 +  showFlowDialog(element, dialogParams, createConfigFlowConfig(dialogParams));
 diff --git a/src/dialogs/config-flow/show-dialog-options-flow.ts b/src/dialogs/config-flow/show-dialog-options-flow.ts
-index d4bef1892..7bbd6ad58 100644
+index 74d124454ad82bdd9c26ad10596f7ad9ad170e23..7bbd6ad588087920cc5bfed8e213420559592994 100644
 --- a/src/dialogs/config-flow/show-dialog-options-flow.ts
 +++ b/src/dialogs/config-flow/show-dialog-options-flow.ts
 @@ -7,7 +7,10 @@ import {
@@ -827,7 +914,7 @@ index d4bef1892..7bbd6ad58 100644
  export const showOptionsFlowDialog = (
    element: HTMLElement,
    configEntry: ConfigEntry,
-@@ -27,222 +236,5 @@ export const showOptionsFlowDialog = (
+@@ -27,225 +236,5 @@ export const showOptionsFlowDialog = (
        domain: configEntry.domain,
        ...dialogParams,
      },
@@ -945,8 +1032,11 @@ index d4bef1892..7bbd6ad58 100644
 -        );
 -      },
 -
--      renderShowFormStepFieldLocalizeValue(hass, _step, key) {
--        return hass.localize(`component.${configEntry.domain}.selector.${key}`);
+-      renderShowFormStepFieldLocalizeValue(hass, _step, key, values) {
+-        return hass.localize(
+-          `component.${configEntry.domain}.selector.${key}`,
+-          values
+-        );
 -      },
 -
 -      renderShowFormStepSubmitButton(hass, step) {
@@ -1052,7 +1142,7 @@ index d4bef1892..7bbd6ad58 100644
 +    createOptionsFlowConfig(configEntry)
    );
 diff --git a/src/dialogs/voice-command-dialog/show-ha-voice-command-dialog.ts b/src/dialogs/voice-command-dialog/show-ha-voice-command-dialog.ts
-index 5be85357f..58d0ad70d 100644
+index 5be85357f89010cebaa4d668f202b27142379a03..58d0ad70d0f847fd575834f041c7e384b8327db3 100644
 --- a/src/dialogs/voice-command-dialog/show-ha-voice-command-dialog.ts
 +++ b/src/dialogs/voice-command-dialog/show-ha-voice-command-dialog.ts
 @@ -15,6 +15,12 @@ export const showVoiceCommandDialog = (
@@ -1069,20 +1159,21 @@ index 5be85357f..58d0ad70d 100644
      hass.auth.external!.fireMessage({
        type: "assist/show",
 diff --git a/src/entrypoints/app.ts b/src/entrypoints/app.ts
-index a54eca9d9..b6624b12c 100644
+index f20552a6b2e9158bc151063fedbedd27fb22726f..c889ed4f8e903d0730bd63ee44ed8dd727ea19db 100644
 --- a/src/entrypoints/app.ts
 +++ b/src/entrypoints/app.ts
-@@ -1,4 +1,5 @@
+@@ -1,5 +1,6 @@
  import "@webcomponents/scoped-custom-element-registry/scoped-custom-element-registry.min";
+ import "../resources/scoped-registry-ready";
 +import "../habab/native-ui-bridge";
  import "../layouts/home-assistant";
  
  import("../resources/append-ha-style");
 diff --git a/src/entrypoints/core.ts b/src/entrypoints/core.ts
-index d6eb603a6..f2ae5df55 100644
+index b149fe83dfbd9beb535cd792cb0422d0c371fc41..17f55964712e92baeb11403d03bd6a16f3426d92 100644
 --- a/src/entrypoints/core.ts
 +++ b/src/entrypoints/core.ts
-@@ -15,7 +15,6 @@ import { fetchConfig } from "../data/lovelace/config/types";
+@@ -16,7 +16,6 @@ import { fetchConfig } from "../data/lovelace/config/types";
  import { fetchResources } from "../data/lovelace/resource";
  import { MAIN_WINDOW_NAME } from "../data/main_window";
  import type { WindowWithPreloads } from "../data/preloads";
@@ -1090,18 +1181,17 @@ index d6eb603a6..f2ae5df55 100644
  import { subscribeRepairsIssueRegistry } from "../data/repairs";
  import { subscribeAreaRegistry } from "../data/ws-area_registry";
  import { subscribeDeviceRegistry } from "../data/ws-device_registry";
-@@ -138,8 +138,6 @@ window.hassConnection.then(({ conn }) => {
+@@ -192,7 +191,6 @@ window.hassConnection.then(({ conn }) => {
    subscribeRepairsIssueRegistry(conn, noop);
  
    const preloadWindow = window as WindowWithPreloads;
 -  preloadWindow.recorderInfoProm = getRecorderInfo(conn);
--
-   if (location.pathname === "/" || location.pathname.startsWith("/lovelace/")) {
-     preloadWindow.llConfProm = fetchConfig(conn, null, false);
-     preloadWindow.llConfProm.catch(() => {
+ 
+   // "/" opens the default panel, which is not known yet, so only preload the
+   // config when the "lovelace" dashboard is opened directly.
 diff --git a/src/habab/native-ui-bridge.ts b/src/habab/native-ui-bridge.ts
 new file mode 100644
-index 000000000..fae089b36
+index 0000000000000000000000000000000000000000..fae089b36610f902b81c3072410dc4bbfcb2d2fd
 --- /dev/null
 +++ b/src/habab/native-ui-bridge.ts
 @@ -0,0 +1,210 @@
@@ -1316,10 +1406,10 @@ index 000000000..fae089b36
 +  loadFlowForm: loadNativeFlowForm,
 +});
 diff --git a/src/layouts/home-assistant.ts b/src/layouts/home-assistant.ts
-index e8e6e0e20..d7b6e0e50 100644
+index 08cccf28ce8e3287232c0a7fd007bf302a679a2a..c99af038205df62d33c7f3e9155ba8463b63cb2a 100644
 --- a/src/layouts/home-assistant.ts
 +++ b/src/layouts/home-assistant.ts
-@@ -11,9 +11,7 @@ import { extractSearchParamsObject } from "../common/url/search-params";
+@@ -12,9 +12,7 @@ import { extractSearchParamsObject } from "../common/url/search-params";
  import { afterNextRender } from "../common/util/render-status";
  import { fetchHttpConfig } from "../data/http";
  import type { HttpConfigState } from "../data/http";
@@ -1328,9 +1418,9 @@ index e8e6e0e20..d7b6e0e50 100644
 -import { getRecorderInfo } from "../data/recorder";
 +import { getRecorderInfoIfAvailable } from "../data/recorder";
  import { showHttpPendingConfigDialog } from "../dialogs/http-pending-config/show-dialog-http-pending-config";
- import { showMoreInfoDialog } from "../dialogs/more-info/show-ha-more-info-dialog";
- import "../resources/custom-card-support";
-@@ -341,21 +339,11 @@ export class HomeAssistantAppEl extends QuickBarMixin(HassElement) {
+ import { getOpenDialogParams } from "../dialogs/make-dialog-manager";
+ import type { MoreInfoDialogParams } from "../dialogs/more-info/ha-more-info-dialog";
+@@ -356,21 +354,11 @@ export class HomeAssistantAppEl extends QuickBarMixin(HassElement) {
        return;
      }
  
@@ -1356,19 +1446,61 @@ index e8e6e0e20..d7b6e0e50 100644
      this._databaseMigration =
        info.migration_in_progress && !info.migration_is_live;
      if (this._databaseMigration) {
+diff --git a/src/mixins/dirty-state-provider-mixin.ts b/src/mixins/dirty-state-provider-mixin.ts
+index 739e37c53d0d54018cbe6fd55821a4444c7aab65..f3d780cacb2b59ae826bf667868d023ccb43a6a4 100644
+--- a/src/mixins/dirty-state-provider-mixin.ts
++++ b/src/mixins/dirty-state-provider-mixin.ts
+@@ -10,6 +10,7 @@ import {
+   dirtyStateContext,
+   type DefaultDirtyStateKey,
+   type DirtyStateContext,
++  type DirtyStateProviderRegistration,
+ } from "../data/context/dirty-state";
+ import type { Constructor } from "../types";
+ 
+@@ -34,6 +35,38 @@ const publishGlobalDirtyState = (): void => {
+   }
+ };
+ 
++/** Register a non-Lit frontend contributor in the shared reload guard. */
++export const registerGlobalDirtyStateProvider = (
++  provider: object
++): DirtyStateProviderRegistration => {
++  if (!provider || typeof provider !== "object") {
++    throw new TypeError("A dirty-state provider must be an object");
++  }
++  if (connectedDirtyStateProviders.has(provider)) {
++    throw new Error("Dirty-state provider is already registered");
++  }
++  connectedDirtyStateProviders.set(provider, false);
++  publishGlobalDirtyState();
++  let connected = true;
++  return {
++    setDirty: (isDirty) => {
++      if (!connected) {
++        return;
++      }
++      connectedDirtyStateProviders.set(provider, isDirty);
++      publishGlobalDirtyState();
++    },
++    unregister: () => {
++      if (!connected) {
++        return;
++      }
++      connected = false;
++      connectedDirtyStateProviders.delete(provider);
++      publishGlobalDirtyState();
++    },
++  };
++};
++
+ /**
+  * Mixin that provides dirty-state tracking via Lit context.
+  *
 diff --git a/src/panels/home/ha-panel-home.ts b/src/panels/home/ha-panel-home.ts
-index e6fe476e2..cbc18f0ae 100644
+index ee955790ccbbd2bc16017364a4faf35509d40ff7..5a55385441c25652d0b81e46e1ea130358feae65 100644
 --- a/src/panels/home/ha-panel-home.ts
 +++ b/src/panels/home/ha-panel-home.ts
-@@ -50,7 +50,7 @@ class PanelHome extends SubscribeMixin(LitElement) {
- 
-   @state() private _lovelace?: Lovelace;
- 
--  @state() private _config: FrontendSystemData["home"] = {};
-+  @state() private _config?: HomeFrontendSystemData;
- 
-   @state() private _securityConfig: SecurityFrontendSystemData = {};
- 
 @@ -60,10 +60,23 @@ class PanelHome extends SubscribeMixin(LitElement) {
  
    private _loadConfigPromise?: Promise<void>;
@@ -1393,17 +1525,6 @@ index e6fe476e2..cbc18f0ae 100644
        subscribeFrontendSystemData(
          this.hass.connection,
          "security",
-@@ -83,8 +96,8 @@ class PanelHome extends SubscribeMixin(LitElement) {
-   }
- 
-   private get _showBanner(): boolean {
--    // Don't show if already dismissed
--    if (this._config.welcome_banner_dismissed) {
-+    // Don't show until the config loaded or if already dismissed
-+    if (!this._config || this._config.welcome_banner_dismissed) {
-       return false;
-     }
-     // Don't show if HA is not running
 @@ -178,6 +191,7 @@ class PanelHome extends SubscribeMixin(LitElement) {
    }
  
@@ -1423,9 +1544,8 @@ index e6fe476e2..cbc18f0ae 100644
 +    ) {
        // eslint-disable-next-line no-console
        console.error("Failed to load home configuration:", homeResult.reason);
--      this._config = {};
+       this._config = undefined;
 -    } else {
-+      this._config = undefined;
 +    } else if (
 +      homeResult.status === "fulfilled" &&
 +      configRevision === this._configRevision
@@ -1433,54 +1553,19 @@ index e6fe476e2..cbc18f0ae 100644
        this._config = homeResult.value || {};
      }
  
-@@ -260,7 +280,7 @@ class PanelHome extends SubscribeMixin(LitElement) {
- 
-   private _editHome = () => {
-     showEditHomeDialog(this, {
--      config: this._config,
-+      config: this._config ?? {},
-       saveConfig: async (config) => {
-         await this._saveConfig(config);
-       },
-@@ -382,6 +402,9 @@ class PanelHome extends SubscribeMixin(LitElement) {
-   private _learnMore() {
-     showNewOverviewDialog(this, {
-       dismiss: async () => {
-+        if (!this._config) {
-+          return;
-+        }
-         const newConfig = {
-           ...this._config,
-           welcome_banner_dismissed: true,
-@@ -397,11 +420,11 @@ class PanelHome extends SubscribeMixin(LitElement) {
-       strategy: {
-         type: "home",
-         alert_entities: this._securityConfig.alert_entities,
--        favorite_entities: this._config.favorite_entities,
-+        favorite_entities: this._config?.favorite_entities,
-         home_panel: true,
--        hide_welcome_message: this._config.hide_welcome_message,
--        hide_suggested_entities: this._config.hide_suggested_entities,
--        shortcuts: this._config.shortcuts,
-+        hide_welcome_message: this._config?.hide_welcome_message,
-+        hide_suggested_entities: this._config?.hide_suggested_entities,
-+        shortcuts: this._config?.shortcuts,
-       },
-     };
-   }
 diff --git a/src/panels/lovelace/hui-root.ts b/src/panels/lovelace/hui-root.ts
-index e60b7d436..9ad2558f0 100644
+index 208b924e8a33a2fe38129570e2c33678ff2ef095..dbd8621efa1e65078840ff7d9dd5210469b3f9ac 100644
 --- a/src/panels/lovelace/hui-root.ts
 +++ b/src/panels/lovelace/hui-root.ts
-@@ -38,6 +38,7 @@ import {
-   removeSearchParam,
+@@ -44,6 +44,7 @@ import {
  } from "../../common/url/search-params";
+ import { computeRTL } from "../../common/util/compute_rtl";
  import { afterNextRender } from "../../common/util/render-status";
 +import { shouldHideAssistToolbarButton } from "../../habab/native-ui-bridge";
  import "../../components/ha-button";
  import type { HaDropdownSelectEvent } from "../../components/ha-dropdown";
  import "../../components/ha-dropdown";
-@@ -309,7 +310,12 @@ class HUIRoot extends LitElement {
+@@ -327,7 +328,12 @@ class HUIRoot extends KeyboardShortcutMixin(LitElement) {
          suffix:
            this.hass.enableShortcuts && !isMobileClient ? "(A)" : undefined,
          visible:
@@ -1494,7 +1579,7 @@ index e60b7d436..9ad2558f0 100644
          overflow: this.narrow,
        },
        {
-@@ -694,6 +700,10 @@ class HUIRoot extends LitElement {
+@@ -765,6 +771,10 @@ class HUIRoot extends KeyboardShortcutMixin(LitElement) {
      });
      window.addEventListener("popstate", this._handlePopState);
      window.addEventListener("location-changed", this._locationChanged);
@@ -1505,7 +1590,7 @@ index e60b7d436..9ad2558f0 100644
      // Disable history scroll restoration because it is managed manually here
      window.history.scrollRestoration = "manual";
    }
-@@ -703,11 +713,17 @@ class HUIRoot extends LitElement {
+@@ -779,11 +789,17 @@ class HUIRoot extends KeyboardShortcutMixin(LitElement) {
      window.removeEventListener("scroll", this._handleWindowScroll);
      window.removeEventListener("popstate", this._handlePopState);
      window.removeEventListener("location-changed", this._locationChanged);
@@ -1524,10 +1609,10 @@ index e60b7d436..9ad2558f0 100644
      // Check for requested edit mode
      const searchParams = extractSearchParamsObject();
 diff --git a/src/panels/lovelace/strategies/helpers/favorite-cards.ts b/src/panels/lovelace/strategies/helpers/favorite-cards.ts
-index 425910c07..a3c60dee3 100644
+index c181d1f1d1f25f3628af6bb82891b56dd2f828b0..85a1193a2c2b1b8e89d8e247316adb90e1adba40 100644
 --- a/src/panels/lovelace/strategies/helpers/favorite-cards.ts
 +++ b/src/panels/lovelace/strategies/helpers/favorite-cards.ts
-@@ -22,6 +22,24 @@ export const computeFavoriteCardConfig = (
+@@ -32,6 +32,24 @@ export const computeFavoriteCardConfig = (
      } satisfies PictureEntityCardConfig;
    }
  
@@ -1552,50 +1637,71 @@ index 425910c07..a3c60dee3 100644
    return {
      type: "tile",
      entity: entityId,
-diff --git a/src/panels/lovelace/strategies/usage_prediction/common-controls-section-strategy.ts b/src/panels/lovelace/strategies/usage_prediction/common-controls-section-strategy.ts
-index b224bcedf..302b35a16 100644
---- a/src/panels/lovelace/strategies/usage_prediction/common-controls-section-strategy.ts
-+++ b/src/panels/lovelace/strategies/usage_prediction/common-controls-section-strategy.ts
-@@ -64,23 +64,25 @@ export class CommonControlsSectionStrategy extends ReactiveElement {
-     const includedEntities = (config.include_entities || []).filter(
-       (entity) => entity in hass.states
-     );
-+    const pinnedEntities = includedEntities.slice(0, limit);
+diff --git a/src/util/register-service-worker.ts b/src/util/register-service-worker.ts
+index dcb748a4d7c076e315b9fc29f0f94ce06b4175e6..5727e49b1ef5241ff5e67cd736cbc5049016887e 100644
+--- a/src/util/register-service-worker.ts
++++ b/src/util/register-service-worker.ts
+@@ -1,5 +1,8 @@
++import { registerGlobalDirtyStateProvider } from "../mixins/dirty-state-provider-mixin";
+ import { showToast } from "./toast";
  
-     // Pinned entities already fill the section, skip the prediction call.
--    if (includedEntities.length >= limit) {
--      section.cards!.push(
--        ...includedEntities.slice(0, limit).map(computeFavoriteCardConfig)
--      );
-+    if (pinnedEntities.length >= limit && pinnedEntities.length > 0) {
-+      section.cards!.push(...pinnedEntities.map(computeFavoriteCardConfig));
-       return section;
-     }
++window.haRegisterDirtyStateProvider = registerGlobalDirtyStateProvider;
++
+ const UPDATE_DELAY = 60_000;
+ const UPDATE_TOAST_ID = "frontend-update-available";
  
-     if (!isComponentLoaded(hass.config, "usage_prediction")) {
--      section.cards!.push({
--        type: "markdown",
--        content: hass.localize(
--          "ui.panel.lovelace.strategy.common_controls.not_loaded"
--        ),
--      });
--      section.disabled = config.hide_empty;
-+      section.cards!.push(...pinnedEntities.map(computeFavoriteCardConfig));
-+      if (pinnedEntities.length === 0) {
-+        section.cards!.push({
-+          type: "markdown",
-+          content: hass.localize(
-+            "ui.panel.lovelace.strategy.common_controls.not_loaded"
-+          ),
-+        });
-+        section.disabled = config.hide_empty;
-+      }
-       return section;
-     }
- 
+diff --git a/test/build-scripts/rspack-config.test.js b/test/build-scripts/rspack-config.test.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..e8091b42ad3f7af23fe9406412d508bc1079e101
+--- /dev/null
++++ b/test/build-scripts/rspack-config.test.js
+@@ -0,0 +1,43 @@
++/**
++ * @vitest-environment node
++ */
++
++import { afterEach, describe, expect, it } from "vitest";
++import process from "node:process";
++import rspackConfig from "../../build-scripts/rspack.cjs";
++
++const originalWorkers = process.env.HABAB_TERSER_WORKERS;
++const { getTerserParallelism } = rspackConfig;
++
++afterEach(() => {
++  if (originalWorkers === undefined) {
++    delete process.env.HABAB_TERSER_WORKERS;
++  } else {
++    process.env.HABAB_TERSER_WORKERS = originalWorkers;
++  }
++});
++
++describe("Terser worker configuration", () => {
++  it("keeps Rspack's default parallel worker selection when unset", () => {
++    delete process.env.HABAB_TERSER_WORKERS;
++
++    expect(getTerserParallelism()).toBe(true);
++  });
++
++  it("accepts a positive integer worker count", () => {
++    process.env.HABAB_TERSER_WORKERS = "1";
++
++    expect(getTerserParallelism()).toBe(1);
++  });
++
++  it.each(["", "0", "-1", "1.5", "many", "9007199254740992"])(
++    "rejects invalid worker count %s",
++    (value) => {
++      process.env.HABAB_TERSER_WORKERS = value;
++
++      expect(() => getTerserParallelism()).toThrow(
++        "HABAB_TERSER_WORKERS must be a positive integer"
++      );
++    }
++  );
++});
 diff --git a/test/data/recorder-info.test.ts b/test/data/recorder-info.test.ts
 new file mode 100644
-index 000000000..0ac8567e1
+index 0000000000000000000000000000000000000000..0ac8567e10c6cac869d3d061b5142d5a330c6bc7
 --- /dev/null
 +++ b/test/data/recorder-info.test.ts
 @@ -0,0 +1,59 @@
@@ -1659,7 +1765,7 @@ index 000000000..0ac8567e1
 +  });
 +});
 diff --git a/test/dialogs/voice-command-dialog/show-ha-voice-command-dialog.test.ts b/test/dialogs/voice-command-dialog/show-ha-voice-command-dialog.test.ts
-index 263d948b8..f46a101fe 100644
+index 263d948b8cde2ef155503fb77ee37bc63c51224c..f46a101fe68ca1ce4959b80573f6a5d1e3262219 100644
 --- a/test/dialogs/voice-command-dialog/show-ha-voice-command-dialog.test.ts
 +++ b/test/dialogs/voice-command-dialog/show-ha-voice-command-dialog.test.ts
 @@ -1,4 +1,4 @@
@@ -1735,7 +1841,7 @@ index 263d948b8..f46a101fe 100644
  });
 diff --git a/test/habab/native-ui-bridge.test.ts b/test/habab/native-ui-bridge.test.ts
 new file mode 100644
-index 000000000..619fa155b
+index 0000000000000000000000000000000000000000..619fa155b2136e90df3f816ee2bc2b85791568a9
 --- /dev/null
 +++ b/test/habab/native-ui-bridge.test.ts
 @@ -0,0 +1,62 @@
@@ -1801,143 +1907,96 @@ index 000000000..619fa155b
 +    expect(loadBackendTranslation).toHaveBeenCalledWith("config", "shared");
 +  });
 +});
+diff --git a/test/mixins/dirty-state-provider-mixin.test.ts b/test/mixins/dirty-state-provider-mixin.test.ts
+index 1df7a25e7d19e592bae3fbae98e00b995c1ad4e3..b32ee83d67f56b78ec733f5d9d01efaa3cd6a7e0 100644
+--- a/test/mixins/dirty-state-provider-mixin.test.ts
++++ b/test/mixins/dirty-state-provider-mixin.test.ts
+@@ -7,7 +7,10 @@ import {
+   type DirtyStateContext,
+ } from "../../src/data/context/dirty-state";
+ import type { CompareStrategy } from "../../src/mixins/dirty-state-provider-mixin";
+-import { DirtyStateProviderMixin } from "../../src/mixins/dirty-state-provider-mixin";
++import {
++  DirtyStateProviderMixin,
++  registerGlobalDirtyStateProvider,
++} from "../../src/mixins/dirty-state-provider-mixin";
+ 
+ interface TestState {
+   name: string;
+@@ -419,4 +422,37 @@ describe("DirtyStateProviderMixin", () => {
+     await element.updateComplete;
+     expect(element.isDirtyState).toBe(false);
+   });
++
++  it("aggregates external reload state without clearing native editor state", async () => {
++    const element = await mountProvider();
++    element.initialize(
++      { type: "shallow" },
++      { name: "Kitchen", enabled: false }
++    );
++    element.setValue({ name: "Kitchen lights", enabled: false });
++    await element.updateComplete;
++    expect(window.isDirtyState).toBe(true);
++
++    const external = registerGlobalDirtyStateProvider({});
++    try {
++      external.setDirty(true);
++      element.setValue({ name: "Kitchen", enabled: false });
++      await element.updateComplete;
++      expect(element.isDirtyState).toBe(false);
++      expect(window.isDirtyState).toBe(true);
++
++      external.setDirty(false);
++      expect(window.isDirtyState).toBe(false);
++      external.setDirty(true);
++      element.setValue({ name: "Kitchen lights", enabled: false });
++      await element.updateComplete;
++      external.unregister();
++      expect(window.isDirtyState).toBe(true);
++      element.setValue({ name: "Kitchen", enabled: false });
++      await element.updateComplete;
++      expect(window.isDirtyState).toBe(false);
++    } finally {
++      external.unregister();
++    }
++  });
+ });
 diff --git a/test/panels/home/ha-panel-home.test.ts b/test/panels/home/ha-panel-home.test.ts
-new file mode 100644
-index 000000000..d3162ba31
---- /dev/null
+index 85d729d9286948f2557129500bfe64140ce55716..d3162ba312cf8a68e0defae4de17e64461b9367d 100644
+--- a/test/panels/home/ha-panel-home.test.ts
 +++ b/test/panels/home/ha-panel-home.test.ts
-@@ -0,0 +1,170 @@
-+import { afterEach, describe, expect, it, vi } from "vitest";
-+import { provideHass } from "../../../src/fake_data/provide_hass";
-+import type { HomeFrontendSystemData } from "../../../src/data/frontend";
-+import "../../../src/panels/home/ha-panel-home";
-+
-+type HomePanel = HTMLElement & {
-+  hass: unknown;
-+  updateComplete: Promise<boolean>;
-+  _showBanner: boolean;
-+  _loadConfigPromise?: Promise<void>;
-+  [key: string]: unknown;
-+};
-+
-+for (const tag of ["ha-button", "ha-svg-icon"]) {
-+  if (!customElements.get(tag)) {
-+    customElements.define(tag, class extends HTMLElement {});
-+  }
-+}
-+vi.stubGlobal(
-+  "ResizeObserver",
-+  class {
-+    observe = vi.fn();
-+
-+    unobserve = vi.fn();
-+
-+    disconnect = vi.fn();
-+  }
-+);
-+vi.mock("../../../src/components/ha-button", () => ({}));
-+vi.mock("../../../src/components/ha-svg-icon", () => ({}));
-+vi.mock("../../../src/panels/lovelace/hui-root", () => ({}));
-+vi.mock("../../../src/data/frontend", async (importOriginal) => {
-+  const actual = await importOriginal<object>();
-+  return {
-+    ...actual,
-+    fetchFrontendSystemData: vi.fn(),
-+    saveFrontendSystemData: vi.fn(),
-+    subscribeFrontendSystemData: vi.fn(() => () => undefined),
-+  };
-+});
-+vi.mock("../../../src/panels/home/dialogs/show-dialog-new-overview", () => ({
-+  showNewOverviewDialog: vi.fn(),
-+}));
-+
-+const STORED: HomeFrontendSystemData = {
-+  welcome_banner_dismissed: false,
-+  favorite_entities: ["light.kitchen", "climate.living"],
-+  shortcuts: [
-+    { type: "summary", key: "light" },
-+    { type: "custom", path: "/energy", label: "Energy" },
-+  ],
-+};
-+
+@@ -51,10 +51,14 @@ const STORED: HomeFrontendSystemData = {
+   ],
+ };
+ 
+-const openPanel = async (fetchImpl: () => Promise<any>) => {
 +const openPanel = async (
 +  fetchImpl: (key?: string) => Promise<any>,
 +  waitForLoad = true
 +) => {
-+  const { fetchFrontendSystemData } =
-+    await import("../../../src/data/frontend");
+   const { fetchFrontendSystemData } =
+     await import("../../../src/data/frontend");
+-  vi.mocked(fetchFrontendSystemData).mockImplementation(fetchImpl as any);
 +  vi.mocked(fetchFrontendSystemData).mockImplementation(((_connection, key) =>
 +    fetchImpl(key)) as any);
-+  const host = document.createElement("div");
-+  // No legacy overview panel: the banner decision must rest on loaded config.
-+  const hass = provideHass(host, { panels: {} });
-+  document.body.append(host);
-+  const panel = document.createElement("ha-panel-home") as unknown as HomePanel;
-+  host.append(panel);
-+  panel.hass = hass;
-+  await panel.updateComplete;
+   const host = document.createElement("div");
+   // No legacy overview panel: the banner decision must rest on loaded config.
+   const hass = provideHass(host, { panels: {} });
+@@ -63,7 +67,9 @@ const openPanel = async (fetchImpl: () => Promise<any>) => {
+   host.append(panel);
+   panel.hass = hass;
+   await panel.updateComplete;
+-  await panel._loadConfigPromise;
 +  if (waitForLoad) {
 +    await panel._loadConfigPromise;
 +  }
-+  return panel;
-+};
-+
-+afterEach(() => {
-+  document.body.replaceChildren();
-+  vi.clearAllMocks();
-+});
-+
-+describe("home panel welcome banner", () => {
-+  it("stays hidden when the home config load is rejected", async () => {
-+    const { saveFrontendSystemData } =
-+      await import("../../../src/data/frontend");
-+    const { showNewOverviewDialog } =
-+      await import("../../../src/panels/home/dialogs/show-dialog-new-overview");
-+    let dismissed: Promise<void> | undefined;
-+    vi.mocked(showNewOverviewDialog).mockImplementation(((
-+      _el: any,
-+      opts: any
-+    ) => {
-+      dismissed = opts.dismiss();
-+    }) as any);
-+    const panel = await openPanel(async () => {
-+      throw new Error("no answer");
-+    });
-+    await panel.updateComplete;
-+    expect(panel._showBanner).toBe(false);
-+    // Defense in depth: even if invoked directly, dismiss must not persist
-+    // an unloaded (empty) config over stored favourites/shortcuts.
-+    (panel["_learnMore"] as () => void)();
-+    await dismissed;
-+    await panel.updateComplete;
-+    expect(vi.mocked(saveFrontendSystemData)).not.toHaveBeenCalled();
-+  });
-+
-+  it("dismissing saves the loaded favourites, not an empty config", async () => {
-+    const { saveFrontendSystemData } =
-+      await import("../../../src/data/frontend");
-+    const { showNewOverviewDialog } =
-+      await import("../../../src/panels/home/dialogs/show-dialog-new-overview");
-+    let dismissed: Promise<void> | undefined;
-+    vi.mocked(showNewOverviewDialog).mockImplementation(((
-+      _el: any,
-+      opts: any
-+    ) => {
-+      dismissed = opts.dismiss();
-+    }) as any);
-+    const panel = await openPanel(async () => ({ ...STORED }));
-+    await panel.updateComplete;
-+    expect(panel._showBanner).toBe(true);
-+    (panel["_learnMore"] as () => void)();
-+    await dismissed;
-+    await panel.updateComplete;
-+    expect(vi.mocked(saveFrontendSystemData)).toHaveBeenCalledTimes(1);
-+    const saved = vi.mocked(saveFrontendSystemData).mock.calls[0][2] as any;
-+    expect(saved.favorite_entities).toEqual(STORED.favorite_entities);
-+    expect(saved.shortcuts).toEqual(STORED.shortcuts);
-+    expect(saved.welcome_banner_dismissed).toBe(true);
-+  });
-+});
+   return panel;
+ };
+ 
+@@ -123,3 +129,42 @@ describe("home panel welcome banner", () => {
+     expect(saved.welcome_banner_dismissed).toBe(true);
+   });
+ });
 +
 +describe("home panel system data subscription", () => {
 +  it("uses live home data when the initial fetch finishes after a subscription update", async () => {
@@ -1979,7 +2038,7 @@ index 000000000..d3162ba31
 +});
 diff --git a/test/panels/lovelace/strategies/common-controls-section-strategy.test.ts b/test/panels/lovelace/strategies/common-controls-section-strategy.test.ts
 new file mode 100644
-index 000000000..3b3ef5530
+index 0000000000000000000000000000000000000000..3b3ef553022d6dba1a3ed206078b9c9fdbd4bb9e
 --- /dev/null
 +++ b/test/panels/lovelace/strategies/common-controls-section-strategy.test.ts
 @@ -0,0 +1,135 @@
@@ -2118,501 +2177,11 @@ index 000000000..3b3ef5530
 +    });
 +  });
 +});
-diff --git a/src/dialogs/config-flow/dialog-data-entry-flow.ts b/src/dialogs/config-flow/dialog-data-entry-flow.ts
-index 0b2af923b..aa53709e7 100644
---- a/src/dialogs/config-flow/dialog-data-entry-flow.ts
-+++ b/src/dialogs/config-flow/dialog-data-entry-flow.ts
-@@ -505,6 +505,12 @@ class DataEntryFlowDialog extends DirtyStateProviderMixin<
-     `;
-   }
- 
-+  // A flow cannot be resumed after a page reload, so block reloads for as long
-+  // as the dialog is open. This freezes and hides the frontend update prompt.
-+  protected override get _blocksReload(): boolean {
-+    return this.isDirtyState || this._params !== undefined;
-+  }
-+
-   private get _preventScrimClose(): boolean {
-     return (
-       this.isDirtyState ||
-diff --git a/src/mixins/dirty-state-provider-mixin.ts b/src/mixins/dirty-state-provider-mixin.ts
-index abe07b5e7..228259a26 100644
---- a/src/mixins/dirty-state-provider-mixin.ts
-+++ b/src/mixins/dirty-state-provider-mixin.ts
-@@ -134,15 +134,24 @@ export const DirtyStateProviderMixin =
-         this._dirtyStateContext = this._buildContextValue();
-       }
- 
-+      /**
-+       * Whether this provider holds off automatic frontend reloads, published
-+       * as the global dirty state. Override to block reloads for more than
-+       * unsaved edits.
-+       */
-+      protected get _blocksReload(): boolean {
-+        return this.isDirtyState;
-+      }
-+
-       public connectedCallback(): void {
-         super.connectedCallback();
--        connectedDirtyStateProviders.set(this, this.isDirtyState);
-+        connectedDirtyStateProviders.set(this, this._blocksReload);
-         publishGlobalDirtyState();
-       }
- 
-       protected updated(changedProperties: PropertyValues<this>): void {
-         super.updated(changedProperties);
--        connectedDirtyStateProviders.set(this, this.isDirtyState);
-+        connectedDirtyStateProviders.set(this, this._blocksReload);
-         publishGlobalDirtyState();
-       }
- 
-diff --git a/src/util/register-service-worker.ts b/src/util/register-service-worker.ts
-index 5c31dbf74..6404c1779 100644
---- a/src/util/register-service-worker.ts
-+++ b/src/util/register-service-worker.ts
-@@ -15,14 +15,33 @@ export const registerServiceWorker = async (
-     return;
-   }
- 
--  // If the active service worker changes, refresh the page because the cache has changed
-+  // Set when the active worker changed while this page could not reload.
-+  let reloadPending = false;
-+
-+  // If the active service worker changes, refresh the page because the cache has changed.
-+  // Another tab can activate the new worker, so wait until this page has no unsaved work.
-+  // Until then this page runs the old build under the new worker, so its lazy imports can
-+  // fail and go through stale build recovery instead.
-   navigator.serviceWorker.addEventListener("controllerchange", () => {
--    location.reload();
-+    if (!window.isDirtyState) {
-+      location.reload();
-+      return;
-+    }
-+    reloadPending = true;
-   });
- 
-   const reg = await navigator.serviceWorker.register(`/sw-${__BUILD__}.js`);
- 
-   if (!notifyUpdate || __DEV__ || __DEMO__) {
-+    // No update toast here, so reload as soon as the page is clean.
-+    const reloadWhenClean = () => {
-+      if (reloadPending && !window.isDirtyState) {
-+        location.reload();
-+      }
-+    };
-+    window.addEventListener("dirty-state-changed", reloadWhenClean);
-+    // The page may have become clean while registering.
-+    reloadWhenClean();
-     return;
-   }
- 
-@@ -43,6 +62,12 @@ export const registerServiceWorker = async (
-   };
- 
-   const activateUpdate = () => {
-+    if (reloadPending) {
-+      clearUpdateCountdown();
-+      hideUpdateToast();
-+      location.reload();
-+      return;
-+    }
-     if (!pendingWorker) {
-       return;
-     }
-@@ -78,6 +103,7 @@ export const registerServiceWorker = async (
-       secondaryAction: {
-         action: () => {
-           pendingWorker = undefined;
-+          reloadPending = false;
-           clearUpdateCountdown();
-         },
-         text: { translationKey: "ui.common.cancel" },
-@@ -93,7 +119,7 @@ export const registerServiceWorker = async (
-   };
- 
-   window.addEventListener("dirty-state-changed", () => {
--    if (!pendingWorker) {
-+    if (!pendingWorker && !reloadPending) {
-       return;
-     }
-     if (window.isDirtyState) {
-@@ -132,5 +158,8 @@ export const registerServiceWorker = async (
- 
-   if (reg.waiting && navigator.serviceWorker.controller) {
-     updateReady(reg.waiting);
-+  } else if (reloadPending && !window.isDirtyState) {
-+    // The page became clean while registering, before the listener above.
-+    startUpdateCountdown();
-   }
- };
-diff --git a/test/mixins/dirty-state-provider-mixin.test.ts b/test/mixins/dirty-state-provider-mixin.test.ts
-index 02c4bd390..9ce20bcbb 100644
---- a/test/mixins/dirty-state-provider-mixin.test.ts
-+++ b/test/mixins/dirty-state-provider-mixin.test.ts
-@@ -49,10 +49,24 @@ class TestDirtyStateProvider extends DirtyStateProviderMixin<TestState>()(
- 
- customElements.define("test-dirty-state-provider", TestDirtyStateProvider);
- 
-+class TestReloadBlockingProvider extends TestDirtyStateProvider {
-+  @state() public blocking = false;
-+
-+  protected override get _blocksReload(): boolean {
-+    return this.isDirtyState || this.blocking;
-+  }
-+}
-+
-+customElements.define(
-+  "test-reload-blocking-provider",
-+  TestReloadBlockingProvider
-+);
-+
- declare global {
-   interface HTMLElementTagNameMap {
-     "test-dirty-state-consumer": TestDirtyStateConsumer;
-     "test-dirty-state-provider": TestDirtyStateProvider;
-+    "test-reload-blocking-provider": TestReloadBlockingProvider;
-   }
- }
- 
-@@ -68,9 +82,13 @@ const mountProvider = async () => {
- };
- 
- afterEach(() => {
--  document.querySelectorAll("test-dirty-state-provider").forEach((element) => {
--    element.remove();
--  });
-+  document
-+    .querySelectorAll(
-+      "test-dirty-state-provider, test-reload-blocking-provider"
-+    )
-+    .forEach((element) => {
-+      element.remove();
-+    });
-   provider = undefined;
-   window.isDirtyState = false;
- });
-@@ -274,6 +292,26 @@ describe("DirtyStateProviderMixin", () => {
-     window.removeEventListener("dirty-state-changed", listener);
-   });
- 
-+  it("publishes a reload block without marking its own state dirty", async () => {
-+    const element = document.createElement("test-reload-blocking-provider");
-+    document.body.append(element);
-+    element.initialize(
-+      { type: "shallow" },
-+      { name: "Kitchen", enabled: false }
-+    );
-+    await element.updateComplete;
-+    expect(window.isDirtyState).toBe(false);
-+
-+    element.blocking = true;
-+    await element.updateComplete;
-+    expect(window.isDirtyState).toBe(true);
-+    expect(element.isDirtyState).toBe(false);
-+
-+    element.blocking = false;
-+    await element.updateComplete;
-+    expect(window.isDirtyState).toBe(false);
-+  });
-+
-   it("hands global dirty state to the next provider after disconnecting", async () => {
-     const firstProvider = await mountProvider();
-     firstProvider.initialize(
 diff --git a/test/util/register-service-worker.test.ts b/test/util/register-service-worker.test.ts
-index 66926a67b..6443fbf12 100644
+index 98b4859b6d8b9fd82a21e51b0bb05015324f826a..4e586aafc594e3a6d1ff00bc882beaf6c2b7af55 100644
 --- a/test/util/register-service-worker.test.ts
 +++ b/test/util/register-service-worker.test.ts
-@@ -61,6 +61,7 @@ describe("registerServiceWorker", () => {
-   let registration: FakeRegistration;
-   let serviceWorker: FakeServiceWorkerContainer;
-   let notifications: ShowToastParams[];
-+  let windowListeners: Parameters<typeof window.addEventListener>[];
- 
-   const latestNotification = () => notifications[notifications.length - 1];
- 
-@@ -85,6 +86,12 @@ describe("registerServiceWorker", () => {
-     globalThis.__DEMO__ = false;
-     window.isDirtyState = false;
-     notifications = [];
-+    windowListeners = [];
-+    const addWindowListener = window.addEventListener.bind(window);
-+    vi.spyOn(window, "addEventListener").mockImplementation((...args) => {
-+      windowListeners.push(args);
-+      addWindowListener(...args);
-+    });
-     root = document.createElement("div");
-     root.addEventListener("hass-notification", (event) => {
-       notifications.push((event as CustomEvent<ShowToastParams>).detail);
-@@ -102,6 +109,11 @@ describe("registerServiceWorker", () => {
- 
-   afterEach(() => {
-     latestNotification()?.secondaryAction?.action();
-+    for (const [type, listener] of windowListeners) {
-+      window.removeEventListener(type, listener);
-+    }
-+    vi.restoreAllMocks();
-+    vi.unstubAllGlobals();
-     vi.clearAllTimers();
-     vi.useRealTimers();
-     window.isDirtyState = false;
-@@ -139,6 +151,111 @@ describe("registerServiceWorker", () => {
-     );
-   });
- 
-+  it("reloads when the controller changes on a clean page", async () => {
-+    const reload = vi.fn();
-+    vi.stubGlobal("location", { ...window.location, reload });
-+    await registerServiceWorker(root);
-+
-+    serviceWorker.dispatchEvent(new Event("controllerchange"));
-+
-+    expect(reload).toHaveBeenCalledOnce();
-+  });
-+
-+  it("offers the deferred controller change reload once the page is clean", async () => {
-+    const reload = vi.fn();
-+    vi.stubGlobal("location", { ...window.location, reload });
-+    await registerServiceWorker(root);
-+    setDirtyState(true);
-+
-+    serviceWorker.dispatchEvent(new Event("controllerchange"));
-+    serviceWorker.dispatchEvent(new Event("controllerchange"));
-+
-+    expect(reload).not.toHaveBeenCalled();
-+    expect(notifications).toHaveLength(0);
-+
-+    setDirtyState(false);
-+    expect(reload).not.toHaveBeenCalled();
-+    expect(latestNotification().message).toMatchObject({
-+      translationKey: "ui.notification_toast.new_version_available",
-+      args: { seconds: 60 },
-+    });
-+
-+    vi.advanceTimersByTime(60_000);
-+    expect(reload).toHaveBeenCalledOnce();
-+    expect(latestNotification()).toMatchObject({ message: "", duration: 0 });
-+  });
-+
-+  it("reloads on request after a deferred controller change", async () => {
-+    const reload = vi.fn();
-+    vi.stubGlobal("location", { ...window.location, reload });
-+    await registerServiceWorker(root);
-+    setDirtyState(true);
-+    serviceWorker.dispatchEvent(new Event("controllerchange"));
-+    setDirtyState(false);
-+
-+    latestNotification().action!.action();
-+
-+    expect(reload).toHaveBeenCalledOnce();
-+    expect(worker.postMessage).not.toHaveBeenCalled();
-+  });
-+
-+  it("cancels a deferred controller change reload", async () => {
-+    const reload = vi.fn();
-+    vi.stubGlobal("location", { ...window.location, reload });
-+    await registerServiceWorker(root);
-+    setDirtyState(true);
-+    serviceWorker.dispatchEvent(new Event("controllerchange"));
-+    setDirtyState(false);
-+
-+    latestNotification().secondaryAction!.action();
-+    vi.advanceTimersByTime(60_000);
-+    setDirtyState(true);
-+    setDirtyState(false);
-+
-+    expect(reload).not.toHaveBeenCalled();
-+  });
-+
-+  it("reloads once clean after a deferred controller change without the update toast", async () => {
-+    const reload = vi.fn();
-+    vi.stubGlobal("location", { ...window.location, reload });
-+    await registerServiceWorker(root, false);
-+    setDirtyState(true);
-+
-+    serviceWorker.dispatchEvent(new Event("controllerchange"));
-+    expect(reload).not.toHaveBeenCalled();
-+
-+    setDirtyState(false);
-+    expect(reload).toHaveBeenCalledOnce();
-+    expect(notifications).toHaveLength(0);
-+  });
-+
-+  it.each([
-+    { notifyUpdate: true, toast: true },
-+    { notifyUpdate: false, toast: false },
-+  ])(
-+    "handles a page that became clean while registering (notifyUpdate=$notifyUpdate)",
-+    async ({ notifyUpdate, toast }) => {
-+      const reload = vi.fn();
-+      vi.stubGlobal("location", { ...window.location, reload });
-+      let resolveRegistration!: (value: FakeRegistration) => void;
-+      serviceWorker.register.mockReturnValue(
-+        new Promise((resolve) => {
-+          resolveRegistration = resolve;
-+        })
-+      );
-+      setDirtyState(true);
-+
-+      const registered = registerServiceWorker(root, notifyUpdate);
-+      serviceWorker.dispatchEvent(new Event("controllerchange"));
-+      setDirtyState(false);
-+      resolveRegistration(registration);
-+      await registered;
-+
-+      expect(reload).toHaveBeenCalledTimes(toast ? 0 : 1);
-+      expect(notifications.length > 0).toBe(toast);
-+    }
-+  );
-+
-   it.each([
-     { notifyUpdate: false, dev: false, demo: false },
-     { notifyUpdate: true, dev: true, demo: false },
-
-
-
-diff --git a/src/data/context/dirty-state.ts b/src/data/context/dirty-state.ts
---- a/src/data/context/dirty-state.ts
-+++ b/src/data/context/dirty-state.ts
-@@ -3,6 +3,11 @@
- export const DEFAULT_DIRTY_STATE_KEY = "__default__";
- 
- export type DefaultDirtyStateKey = typeof DEFAULT_DIRTY_STATE_KEY;
-+
-+export interface DirtyStateProviderRegistration {
-+  setDirty: (isDirty: boolean) => void;
-+  unregister: () => void;
-+}
- 
- export interface DirtyStateContext<
-   State = unknown,
-@@ -40,6 +45,9 @@
- declare global {
-   interface Window {
-     isDirtyState?: boolean;
-+    haRegisterDirtyStateProvider?: (
-+      provider: object
-+    ) => DirtyStateProviderRegistration;
-   }
- 
-   interface HASSDomEvents {
-diff --git a/src/mixins/dirty-state-provider-mixin.ts b/src/mixins/dirty-state-provider-mixin.ts
---- a/src/mixins/dirty-state-provider-mixin.ts
-+++ b/src/mixins/dirty-state-provider-mixin.ts
-@@ -10,6 +10,7 @@
-   dirtyStateContext,
-   type DefaultDirtyStateKey,
-   type DirtyStateContext,
-+  type DirtyStateProviderRegistration,
- } from "../data/context/dirty-state";
- import type { Constructor } from "../types";
- 
-@@ -28,6 +29,38 @@
-     window.isDirtyState = isDirty;
-     fireEvent(window, "dirty-state-changed", { isDirty });
-   }
-+};
-+
-+/** Register a non-Lit frontend contributor in the shared reload guard. */
-+export const registerGlobalDirtyStateProvider = (
-+  provider: object
-+): DirtyStateProviderRegistration => {
-+  if (!provider || typeof provider !== "object") {
-+    throw new TypeError("A dirty-state provider must be an object");
-+  }
-+  if (connectedDirtyStateProviders.has(provider)) {
-+    throw new Error("Dirty-state provider is already registered");
-+  }
-+  connectedDirtyStateProviders.set(provider, false);
-+  publishGlobalDirtyState();
-+  let connected = true;
-+  return {
-+    setDirty: (isDirty) => {
-+      if (!connected) {
-+        return;
-+      }
-+      connectedDirtyStateProviders.set(provider, isDirty);
-+      publishGlobalDirtyState();
-+    },
-+    unregister: () => {
-+      if (!connected) {
-+        return;
-+      }
-+      connected = false;
-+      connectedDirtyStateProviders.delete(provider);
-+      publishGlobalDirtyState();
-+    },
-+  };
- };
- 
- /**
-diff --git a/src/util/register-service-worker.ts b/src/util/register-service-worker.ts
---- a/src/util/register-service-worker.ts
-+++ b/src/util/register-service-worker.ts
-@@ -1,4 +1,7 @@
-+import { registerGlobalDirtyStateProvider } from "../mixins/dirty-state-provider-mixin";
- import { showToast } from "./toast";
-+
-+window.haRegisterDirtyStateProvider = registerGlobalDirtyStateProvider;
- 
- const UPDATE_DELAY = 60_000;
- const UPDATE_TOAST_ID = "frontend-update-available";
-diff --git a/test/mixins/dirty-state-provider-mixin.test.ts b/test/mixins/dirty-state-provider-mixin.test.ts
---- a/test/mixins/dirty-state-provider-mixin.test.ts
-+++ b/test/mixins/dirty-state-provider-mixin.test.ts
-@@ -7,7 +7,10 @@
-   type DirtyStateContext,
- } from "../../src/data/context/dirty-state";
- import type { CompareStrategy } from "../../src/mixins/dirty-state-provider-mixin";
--import { DirtyStateProviderMixin } from "../../src/mixins/dirty-state-provider-mixin";
-+import {
-+  DirtyStateProviderMixin,
-+  registerGlobalDirtyStateProvider,
-+} from "../../src/mixins/dirty-state-provider-mixin";
- 
- interface TestState {
-   name: string;
-@@ -403,4 +406,37 @@
-     await element.updateComplete;
-     expect(element.isDirtyState).toBe(false);
-   });
-+
-+  it("aggregates external reload state without clearing native editor state", async () => {
-+    const element = await mountProvider();
-+    element.initialize(
-+      { type: "shallow" },
-+      { name: "Kitchen", enabled: false }
-+    );
-+    element.setValue({ name: "Kitchen lights", enabled: false });
-+    await element.updateComplete;
-+    expect(window.isDirtyState).toBe(true);
-+
-+    const external = registerGlobalDirtyStateProvider({});
-+    try {
-+      external.setDirty(true);
-+      element.setValue({ name: "Kitchen", enabled: false });
-+      await element.updateComplete;
-+      expect(element.isDirtyState).toBe(false);
-+      expect(window.isDirtyState).toBe(true);
-+
-+      external.setDirty(false);
-+      expect(window.isDirtyState).toBe(false);
-+      external.setDirty(true);
-+      element.setValue({ name: "Kitchen lights", enabled: false });
-+      await element.updateComplete;
-+      external.unregister();
-+      expect(window.isDirtyState).toBe(true);
-+      element.setValue({ name: "Kitchen", enabled: false });
-+      await element.updateComplete;
-+      expect(window.isDirtyState).toBe(false);
-+    } finally {
-+      external.unregister();
-+    }
-+  });
- });
-diff --git a/test/util/register-service-worker.test.ts b/test/util/register-service-worker.test.ts
---- a/test/util/register-service-worker.test.ts
-+++ b/test/util/register-service-worker.test.ts
-@@ -348,6 +348,33 @@
+@@ -496,6 +496,33 @@ describe("registerServiceWorker", () => {
      expect(notifications).toHaveLength(0);
    });
  
@@ -2646,115 +2215,3 @@ diff --git a/test/util/register-service-worker.test.ts b/test/util/register-serv
    it.each([
      { elapsed: 1_000, visual: 59, announced: 60 },
      { elapsed: 20_000, visual: 40, announced: 40 },
-
-diff --git a/build-scripts/rspack.cjs b/build-scripts/rspack.cjs
-index 1ada1cd24a41..a63f57eb271f 100644
---- a/build-scripts/rspack.cjs
-+++ b/build-scripts/rspack.cjs
-@@ -17,6 +17,20 @@
- const SafeWebpackBar = require("./safe-webpackbar.cjs");
- const paths = require("./paths.cjs");
- const bundle = require("./bundle.cjs");
-+
-+const getTerserParallelism = (value = process.env.HABAB_TERSER_WORKERS) => {
-+  if (value === undefined) {
-+    return true;
-+  }
-+  if (!/^\d+$/.test(value)) {
-+    throw new Error("HABAB_TERSER_WORKERS must be a positive integer");
-+  }
-+  const workers = Number(value);
-+  if (!Number.isSafeInteger(workers) || workers < 1) {
-+    throw new Error("HABAB_TERSER_WORKERS must be a positive integer");
-+  }
-+  return workers;
-+};
- 
- // Build-toolchain packages whose version changes the emitted bytes but which
- // are loader/compiler machinery, not modules in the build graph — so rspack's
-@@ -218,7 +232,7 @@
-     optimization: {
-       minimizer: [
-         new TerserPlugin({
--          parallel: true,
-+          parallel: getTerserParallelism(),
-           extractComments: true,
-           terserOptions: bundle.terserOptions({ latestBuild, isTestBuild }),
-         }),
-@@ -559,6 +573,7 @@
-   );
- 
- module.exports = {
-+  getTerserParallelism,
-   createAppConfig,
-   createDemoConfig,
-   createCastConfig,
-diff --git a/build-scripts/gulp/rspack.js b/build-scripts/gulp/rspack.js
-index 9347abba93fd..b4a57f783f94 100644
---- a/build-scripts/gulp/rspack.js
-+++ b/build-scripts/gulp/rspack.js
-@@ -179,6 +179,17 @@
-   )
- );
- 
-+gulp.task("rspack-prod-app-legacy", () =>
-+  prodBuild(
-+    createAppConfig({
-+      isProdBuild: true,
-+      isStatsBuild: env.isStatsBuild(),
-+      isTestBuild: env.isTestBuild(),
-+      latestBuild: false,
-+    })
-+  )
-+);
-+
- gulp.task("rspack-dev-server-demo", () =>
-   runDevServer({
-     compiler: rspack(
-diff --git a/test/build-scripts/rspack-config.test.js b/test/build-scripts/rspack-config.test.js
-new file mode 100644
-index 000000000000..e8091b42ad3f7af23fe9406412d508bc1079e101
-@@ -0,0 +1,43 @@
-+/**
-+ * @vitest-environment node
-+ */
-+
-+import { afterEach, describe, expect, it } from "vitest";
-+import process from "node:process";
-+import rspackConfig from "../../build-scripts/rspack.cjs";
-+
-+const originalWorkers = process.env.HABAB_TERSER_WORKERS;
-+const { getTerserParallelism } = rspackConfig;
-+
-+afterEach(() => {
-+  if (originalWorkers === undefined) {
-+    delete process.env.HABAB_TERSER_WORKERS;
-+  } else {
-+    process.env.HABAB_TERSER_WORKERS = originalWorkers;
-+  }
-+});
-+
-+describe("Terser worker configuration", () => {
-+  it("keeps Rspack's default parallel worker selection when unset", () => {
-+    delete process.env.HABAB_TERSER_WORKERS;
-+
-+    expect(getTerserParallelism()).toBe(true);
-+  });
-+
-+  it("accepts a positive integer worker count", () => {
-+    process.env.HABAB_TERSER_WORKERS = "1";
-+
-+    expect(getTerserParallelism()).toBe(1);
-+  });
-+
-+  it.each(["", "0", "-1", "1.5", "many", "9007199254740992"])(
-+    "rejects invalid worker count %s",
-+    (value) => {
-+      process.env.HABAB_TERSER_WORKERS = value;
-+
-+      expect(() => getTerserParallelism()).toThrow(
-+        "HABAB_TERSER_WORKERS must be a positive integer"
-+      );
-+    }
-+  );
-+});

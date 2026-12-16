@@ -12,7 +12,7 @@ class NativePackageTests(unittest.TestCase):
     def test_package_is_repeatable_and_binds_frontend_to_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            version = "20260930.4+habab.19"
+            version = "20261125.5+habab.19"
             wheel = root / f"home_assistant_frontend-{version}-py3-none-any.whl"
             wheel.write_bytes(b"frontend package fixture")
             manifest = root / "manifest.json"

@@ -526,8 +526,8 @@ class ReleasePreflightWorkflowTests(unittest.TestCase):
         workflow = self.workflow_text()
         preflight = workflow[workflow.index("  release-preflight:\n"):workflow.index("  windows-source:\n")]
         self.assertIn(
-            "ghcr.io/home-assistant/home-assistant:2026.10.2@sha256:"
-            "33afb0659d786213264c2211f8d91c5fe87461c56eba6a3a546eb05fc71e89f4",
+            "ghcr.io/home-assistant/home-assistant:2026.12.2@sha256:"
+            "03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d",
             preflight,
         )
         for value in (
@@ -726,14 +726,14 @@ if sys.argv[1:2] == ['run']:
         ]
         release_version = re.search(r"(?m)^      wheel_version: (\S+)$", frontend_job)
         self.assertIsNotNone(release_version)
-        self.assertRegex(release_version.group(1), r"^20260930\.4\+habab\.\d+$")
+        self.assertRegex(release_version.group(1), r"^20261125\.5\+habab\.\d+$")
         self.assertGreaterEqual(int(release_version.group(1).rsplit(".", 1)[1]), 10)
 
         native_workflow = (repository / ".github/workflows/habab-native-frontend-candidate.yaml").read_text()
         input_definitions = native_workflow[:native_workflow.index("permissions:\n")]
-        native_defaults = re.findall(r"(?m)^        default: (20260930\.4\+habab\.\d+)$", input_definitions)
+        native_defaults = re.findall(r"(?m)^        default: (20261125\.5\+habab\.\d+)$", input_definitions)
         self.assertEqual(native_defaults, [release_version.group(1)] * 2)
-        self.assertIn('"$WHEEL_VERSION" =~ ^20260930\\.4\\+habab\\.[0-9]+$', native_workflow)
+        self.assertIn('"$WHEEL_VERSION" =~ ^20261125\\.5\\+habab\\.[0-9]+$', native_workflow)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ def load_candidate(directory, source_revision):
             or manifest.get('builder_checks') != 'passed'):
         raise ValueError('Frontend candidate must be built from the exact clean source revision')
     version = manifest.get('wheel_version', '')
-    if not re.fullmatch(r'20260930\.4\+habab\.[0-9]+', version):
+    if not re.fullmatch(r'20261125\.5\+habab\.[0-9]+', version):
         raise ValueError('Invalid candidate frontend version')
     filename = f'home_assistant_frontend-{version}-py3-none-any.whl'
     if manifest.get('artifact') != filename:

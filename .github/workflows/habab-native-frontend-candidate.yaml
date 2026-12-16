@@ -9,9 +9,9 @@ on:
         default: main
         type: string
       wheel_version:
-        description: "Habab wheel version for Core 2026.10.2"
+        description: "Habab wheel version for Core 2026.12.2"
         required: true
-        default: 20260930.4+habab.20
+        default: 20261125.5+habab.20
         type: string
 
   workflow_call:
@@ -21,7 +21,7 @@ on:
         type: string
       wheel_version:
         required: false
-        default: 20260930.4+habab.20
+        default: 20261125.5+habab.20
         type: string
     outputs:
       artifact_name:
@@ -52,8 +52,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$WHEEL_VERSION" =~ ^20260930\.4\+habab\.[0-9]+$ ]] || {
-            echo '::error::Wheel version must use 20260930.4+habab.N'
+          [[ "$WHEEL_VERSION" =~ ^20261125\.5\+habab\.[0-9]+$ ]] || {
+            echo '::error::Wheel version must use 20261125.5+habab.N'
             exit 1
           }
 
@@ -142,7 +142,7 @@ jobs:
           [[ "$PRODUCER_INPUTS_SHA256" =~ ^[0-9a-f]{64}$ ]] || {
             echo '::error::Could not fingerprint the native frontend source and font inputs'; exit 1;
           }
-          key="habab-native-frontend-v1-${RUNNER_OS}-${RUNNER_ARCH}-node24.21.0-nodeheap4096-python3.14-pnpm11.28.0-build1.6.1-terser1-ha26690e06-patch132c595-stockcatalog05c207fb-catalog154cc8ea-wheel${WHEEL_VERSION}-inputs${PRODUCER_INPUTS_SHA256}"
+          key="habab-native-frontend-v1-${RUNNER_OS}-${RUNNER_ARCH}-node24.21.0-nodeheap4096-python3.14-pnpm12.23.0-build1.6.1-terser1-hada96e343-patch8da2f4b-stockcataloga926b043-catalog75e6bacb-wheel${WHEEL_VERSION}-inputs${PRODUCER_INPUTS_SHA256}"
           printf 'key=%s\n' "$key" >> "$GITHUB_OUTPUT"
 
       - name: Restore exact native frontend wheel cache
@@ -245,22 +245,22 @@ jobs:
       - name: Prepare pinned upstream source and ordered patch bundle
         if: ${{ steps.frontend-cache-validation.outputs.hit != 'true' }}
         env:
-          UPSTREAM_REVISION: 26690e06b0bf64a1487929245c32842ef92c62b5
-          PATCH_BUNDLE_SHA256: 132c595da997fd86f8694d28a55719628cb51aea77bf5e68025639aa8b4106b9
+          UPSTREAM_REVISION: da96e343e71a4b6eebcff664a3e6b1eedcc91d48
+          PATCH_BUNDLE_SHA256: 8da2f4b572d049bb72f6348cd38211c44357c703c87020316558029b27583c7f
         shell: bash
         run: |
           set -euo pipefail
           producer="$RUNNER_TEMP/habab-producer/habab/native-frontend"
           [[ "$(sha256sum "$producer/bridge.patch" | cut -d' ' -f1)" == \
-            d483686b341c34705a62ca98f7358023599bdb92c80b039b005d4eeef472e092 ]]
+            37948708af62d96dcc11f77f413a35573bddd4731fd6a9ed3e458b9d2c192364 ]]
           [[ "$(sha256sum "$producer/native-test-fixes.patch" | cut -d' ' -f1)" == \
             95c2f19010624cf5d9b53157bf5e06e74bedf905bbac79ae417177baa80898f3 ]]
           [[ "$(sha256sum "$producer/native-branding.patch" | cut -d' ' -f1)" == \
-            12839aba43a543fdd2b53b1cc16f906075d8775545a87e709b1aa558b8813d45 ]]
+            021eed4780d785ff15d1a6b4718803f45e965d966d0a9a82b0ff389c4d467f56 ]]
           [[ "$(sha256sum "$producer/dev-inspector.patch" | cut -d' ' -f1)" == \
             05accce46eb2aeafbdfdb64157a07a7ce89af9b01224fa0ae4249a1e4df047b1 ]]
           [[ "$(sha256sum "$producer/habab-yandex-map.patch" | cut -d' ' -f1)" == \
-            e574cc7b67e35c15895ed7c5a6b1331a69378bfab04e9ba52e3514c5c6f11eb9 ]]
+            a0d53b3ac9caaacd867796c2c193bcad7716d3ea4b93801fdf6f7b5da780c3e6 ]]
           cat "$producer/bridge.patch" "$producer/native-test-fixes.patch" \
             "$producer/native-branding.patch" "$producer/dev-inspector.patch" \
             "$producer/habab-yandex-map.patch" \
@@ -279,12 +279,12 @@ jobs:
       - name: Fetch and safely extract the pinned stock translation catalog
         if: ${{ steps.frontend-cache-validation.outputs.hit != 'true' }}
         env:
-          WHEEL_SHA256: 05c207fb6ce6720d1782766b54a67acdf4bab83f133a562204b972d062862fc8
-          WHEEL_URL: https://files.pythonhosted.org/packages/b4/ea/2074829fb00d53061804eae66303e2900319c348b4a92f239de7a537d6dc/home_assistant_frontend-20260930.4-py3-none-any.whl
+          WHEEL_SHA256: a926b04318d8a086a86892f6ca69b81e0d8cad70f2408ceeb3303be86b6d1b74
+          WHEEL_URL: https://files.pythonhosted.org/packages/a6/70/37277fcbadee4b164d49c1a83879383539a7b324803469d402fa9b0bd6bf/home_assistant_frontend-20261125.5-py3-none-any.whl
         shell: bash
         run: |
           set -euo pipefail
-          wheel="$RUNNER_TEMP/home_assistant_frontend-20260930.4-py3-none-any.whl"
+          wheel="$RUNNER_TEMP/home_assistant_frontend-20261125.5-py3-none-any.whl"
           curl --fail --location --silent --show-error --max-time 300 "$WHEEL_URL" --output "$wheel"
           printf '%s  %s\n' "$WHEEL_SHA256" "$wheel" | sha256sum --check --status
           "$RUNNER_TEMP/native-wheel-venv/bin/python" - "$wheel" \
@@ -330,7 +330,7 @@ jobs:
           HABAB_NATIVE_FRONTEND_WORKTREE: ${{ runner.temp }}/native-frontend-upstream
           HABAB_NATIVE_FRONTEND_TRANSLATIONS: ${{ runner.temp }}/native-frontend-translations
           HABAB_NATIVE_FRONTEND_PATCH_FILE: ${{ runner.temp }}/native-frontend-candidate.patch
-          HABAB_NATIVE_FRONTEND_PATCH_SHA: 132c595da997fd86f8694d28a55719628cb51aea77bf5e68025639aa8b4106b9
+          HABAB_NATIVE_FRONTEND_PATCH_SHA: 8da2f4b572d049bb72f6348cd38211c44357c703c87020316558029b27583c7f
           HABAB_NATIVE_FRONTEND_WHEEL_VERSION: ${{ needs.resolve-source.outputs.wheel_version }}
           HABAB_NATIVE_FRONTEND_ARTIFACT_ROOT: ${{ runner.temp }}/native-frontend-artifacts
           HABAB_NATIVE_FRONTEND_RETENTION_STATE: ${{ runner.temp }}/retention-not-initialized.json
@@ -344,20 +344,20 @@ jobs:
           test ! -e "$HABAB_NATIVE_FRONTEND_RETENTION_STATE"
           mkdir -p "$HABAB_NATIVE_FRONTEND_ARTIFACT_ROOT"
           corepack enable pnpm
-          corepack prepare pnpm@11.28.0 --activate
-          [[ "$(pnpm --version)" == 11.28.0 ]]
+          corepack prepare pnpm@12.23.0 --activate
+          [[ "$(pnpm --version)" == 12.23.0 ]]
           bash "$RUNNER_TEMP/habab-producer/habab/native-frontend/build-wheel.sh"
 
       - name: Verify wheel and write candidate manifest
         env:
-          UPSTREAM_REVISION: 26690e06b0bf64a1487929245c32842ef92c62b5
-          PATCH_BUNDLE_SHA256: 132c595da997fd86f8694d28a55719628cb51aea77bf5e68025639aa8b4106b9
-          CATALOG_SHA256: 154cc8ea8822c85d63b46e34ccc667cbac01df2cbf8cacb0a300bfe1fecda3ce
-          BRIDGE_PATCH_SHA256: d483686b341c34705a62ca98f7358023599bdb92c80b039b005d4eeef472e092
+          UPSTREAM_REVISION: da96e343e71a4b6eebcff664a3e6b1eedcc91d48
+          PATCH_BUNDLE_SHA256: 8da2f4b572d049bb72f6348cd38211c44357c703c87020316558029b27583c7f
+          CATALOG_SHA256: 75e6bacb43a979abe76ae17a0f4ece5b7768330d0f9a65aff038e82c83965827
+          BRIDGE_PATCH_SHA256: 37948708af62d96dcc11f77f413a35573bddd4731fd6a9ed3e458b9d2c192364
           TEST_PATCH_SHA256: 95c2f19010624cf5d9b53157bf5e06e74bedf905bbac79ae417177baa80898f3
-          BRANDING_PATCH_SHA256: 12839aba43a543fdd2b53b1cc16f906075d8775545a87e709b1aa558b8813d45
+          BRANDING_PATCH_SHA256: 021eed4780d785ff15d1a6b4718803f45e965d966d0a9a82b0ff389c4d467f56
           INSPECTOR_PATCH_SHA256: 05accce46eb2aeafbdfdb64157a07a7ce89af9b01224fa0ae4249a1e4df047b1
-          YANDEX_PATCH_SHA256: e574cc7b67e35c15895ed7c5a6b1331a69378bfab04e9ba52e3514c5c6f11eb9
+          YANDEX_PATCH_SHA256: a0d53b3ac9caaacd867796c2c193bcad7716d3ea4b93801fdf6f7b5da780c3e6
           HABAB_NATIVE_FRONTEND_ARTIFACT_ROOT: ${{ runner.temp }}/native-frontend-artifacts
           FRONTEND_CACHE_KEY: ${{ steps.frontend-cache-key.outputs.key }}
           FRONTEND_CACHE_REUSED: ${{ steps.frontend-cache-validation.outputs.hit == 'true' && 'true' || 'false' }}

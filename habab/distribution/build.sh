@@ -57,7 +57,7 @@ trap cleanup_stage EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-docker build --pull=false --tag habab-home:0.3.6 \
+docker build --pull=false --tag habab-home:0.3.8 \
     --build-arg "HABAB_SOURCE_REVISION=$source_revision" \
     --build-arg "HABAB_SOURCE_DIRTY=$source_dirty" \
     "$script_dir"

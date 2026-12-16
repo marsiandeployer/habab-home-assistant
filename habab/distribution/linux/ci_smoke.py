@@ -81,7 +81,7 @@ def main():
         token = auth["access_token"]
         config = request("/api/config", token=token)
         status = wait("/api/habab_home/status", token=token)
-        if status.get("product") != "Habab Home" or config.get("version") != "2026.10.2":
+        if status.get("product") != "Habab Home" or config.get("version") != "2026.12.2":
             raise RuntimeError("Native authenticated product status did not match the release")
         current = Path("/opt/habab-home/current")
         source = json.loads(command("sudo", "cat", str(current / "source.json")).stdout)

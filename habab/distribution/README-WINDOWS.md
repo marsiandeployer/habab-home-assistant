@@ -1,6 +1,6 @@
 # Запуск на Windows
 
-Habab Home 0.3.6 использует Home Assistant Core 2026.10.2.
+Habab Home 0.3.8 использует Home Assistant Core 2026.12.2.
 
 **Установка из GitHub Release.** Скачайте
 [`habab_home_assistant.exe`](https://github.com/marsiandeployer/habab-home-assistant/releases/latest/download/habab_home_assistant.exe)

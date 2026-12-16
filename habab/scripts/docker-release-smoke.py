@@ -50,8 +50,8 @@ def wait_for_json(base_url: str, path: str, timeout: int, token=None):
 
 
 def assert_product_status(status):
-    if (status.get("product") != "Habab Home" or status.get("version") != "0.3.6"
-            or status.get("home_assistant_version") != "2026.10.2"
+    if (status.get("product") != "Habab Home" or status.get("version") != "0.3.8"
+            or status.get("home_assistant_version") != "2026.12.2"
             or status.get("status") != "running"):
         raise RuntimeError("Authenticated Habab Home status did not match the release")
 
@@ -115,7 +115,7 @@ def main() -> None:
         if not isinstance(access_token, str) or not access_token:
             raise RuntimeError("Owner onboarding did not return an access token")
         config = request_json(base_url, "/api/config", token=access_token)
-        if config.get("version") != "2026.10.2":
+        if config.get("version") != "2026.12.2":
             raise RuntimeError("Authenticated Home Assistant config did not match Core release")
         status = wait_for_json(base_url, "/api/habab_home/status", args.startup_timeout, token=access_token)
         assert_product_status(status)
@@ -167,7 +167,7 @@ def main() -> None:
         )
         assert_product_status(status_after_restart)
         config_after_restart = request_json(base_url, "/api/config", token=access_token)
-        if config_after_restart.get("version") != "2026.10.2":
+        if config_after_restart.get("version") != "2026.12.2":
             raise RuntimeError("Owner authentication or Home Assistant API did not survive restart")
         marker_value = run(["docker", "exec", container, "cat", f"/config/{marker}"])
         if marker_value != "release-smoke":

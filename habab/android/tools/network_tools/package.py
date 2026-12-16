@@ -12,7 +12,7 @@ from zipfile import ZipFile
 TOOLS = Path(__file__).resolve().parent
 LOCK_PATH = TOOLS / 'network-tools.lock.json'
 MARKER = Path('etc/habab-android-network-tools.json')
-APK_HELPER = 'ghcr.io/home-assistant/home-assistant:2026.10.2@sha256:33afb0659d786213264c2211f8d91c5fe87461c56eba6a3a546eb05fc71e89f4'
+APK_HELPER = 'ghcr.io/home-assistant/home-assistant:2026.12.2@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d'
 
 
 def sha256(path):

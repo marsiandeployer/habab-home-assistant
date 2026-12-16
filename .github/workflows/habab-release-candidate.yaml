@@ -129,7 +129,7 @@ jobs:
     timeout-minutes: 20
     env:
       SOURCE_REVISION: ${{ needs.resolve-source.outputs.source_revision }}
-      HA_TEST_IMAGE: ghcr.io/home-assistant/home-assistant:2026.10.2@sha256:33afb0659d786213264c2211f8d91c5fe87461c56eba6a3a546eb05fc71e89f4
+      HA_TEST_IMAGE: ghcr.io/home-assistant/home-assistant:2026.12.2@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
     steps:
       - name: Check out exact preflight source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -513,7 +513,7 @@ jobs:
     uses: ./.github/workflows/habab-native-frontend-candidate.yaml
     with:
       source_ref: ${{ needs.resolve-source.outputs.source_revision }}
-      wheel_version: 20260930.4+habab.20
+      wheel_version: 20261125.5+habab.20
 
   android:
     needs: [resolve-source, android-inputs, android-frontend]
@@ -609,7 +609,7 @@ jobs:
       - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
         if: ${{ needs.android-inputs.outputs.state == 'built' || needs.android-inputs.outputs.state == 'unsigned_candidate' }}
         with:
-          name: ${{ needs.android-frontend.outputs.artifact_name || 'habab-native-frontend-20260930.4+habab.20' }}
+          name: ${{ needs.android-frontend.outputs.artifact_name || 'habab-native-frontend-20261125.5+habab.20' }}
           path: frontend-input
           run-id: ${{ inputs.frontend_run_id || github.run_id }}
           github-token: ${{ github.token }}

@@ -1,2 +1,2 @@
 DOMAIN = "habab_home"
-VERSION = "0.3.7"
+VERSION = "0.3.8"

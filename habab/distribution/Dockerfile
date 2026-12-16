@@ -1,7 +1,7 @@
-FROM ghcr.io/home-assistant/home-assistant:2026.10.2@sha256:33afb0659d786213264c2211f8d91c5fe87461c56eba6a3a546eb05fc71e89f4
+FROM ghcr.io/home-assistant/home-assistant:2026.12.2@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
 
 LABEL org.opencontainers.image.title="Habab Home" \
-      org.opencontainers.image.version="0.3.7" \
+      org.opencontainers.image.version="0.3.8" \
       org.opencontainers.image.description="Local Home Assistant Core distribution maintained by Habab"
 
 # Keep the supported Node major while allowing Alpine package revisions and patches.
